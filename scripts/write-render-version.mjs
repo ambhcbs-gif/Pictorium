@@ -101,6 +101,7 @@ const RENDER_FILES = [
   "src/lib/justwatch.ts",
   "src/lib/logo-contrast.ts",
   "src/lib/logo-layout.ts",
+  "src/lib/smart-logo-placement.ts",
   "src/lib/badge-anchor.ts",
   "src/lib/logo-selection.ts",
   "src/lib/title-language.ts",

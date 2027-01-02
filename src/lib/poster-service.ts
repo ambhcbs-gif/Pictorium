@@ -71,6 +71,7 @@ import { placeGenreBadge } from "./poster-genre-placement"
 import { selectTopBadge, type TopBadge } from "./poster-top-badge-select"
 import { resolveBadgeAccents } from "./poster-accent-resolve"
 import { resolveLogoResult } from "./poster-logo-resolve"
+import { relocateAutoLogo } from "./smart-logo-placement"
 import { resolveNetworkLogo } from "./poster-network-resolve"
 export { resizeLogoCached, backdropMetaCached, resizeBackdropCached } from "./poster-image-cache"
 
@@ -1285,6 +1286,19 @@ export async function generatePosterBuffer(input: GenerationInput): Promise<Buff
     relLogoTop, relLogoBottom, CH, onNetworkGeometry, topFixedActive, topAnchorActive,
     logoAnchorEff, logoFramed, topFramed: topFrameBox !== null && !!finalRankBadge, genreFramed: genreFrameBox !== null && !!genreBadgeRect, networkManual: networkManual && !costolaMovedNetwork, qualityManual, separateManual, bottomManual, displaced, input,
     composites,
+    // Smart placement applies only to ordinary automatic titles. Preserve
+    // frames, explicit anchors/offsets, relative badge layouts and custom backgrounds.
+    finalizeAutoLogo: logoResult && logoFetch && !isFresh && !isCard && !sceneLayout
+      && !logoFramed && logoAnchorEff === "auto" && !relAny && !titleArea
+      && !costolaTop && !costolaGenreHome && !backdropFetch
+      && !logoOffsetX && !logoOffsetY && !isLandscapeLeft
+      ? () => relocateAutoLogo({
+          poster: posterBuf, logo: logoResult, originalLogo: logoFetch, composites,
+          oldScrim: logoScrimLayer as PosterComposite | null, oldShadow: logoShadowLayer?.layer ?? null,
+          cw: CW, ch: CH, scrimDisabled: logoScrimDisabled, shadow: logoShadow,
+          canShrink: logoScale == null,
+        }).catch(() => undefined)
+      : undefined,
     onBadgeGeometry: onBadgeGeometry && (isFresh || isCard) ? (report) => onBadgeGeometry({ ...report, locked: true }) : onBadgeGeometry,
   }))
 

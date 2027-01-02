@@ -76,11 +76,12 @@ export interface BadgeGeometryArgs {
   /** Whole-poster layout decided once in the service (drives the geometry profile). */
   readonly geometryLayout: BadgeGeometryLayout
   readonly composites: PosterComposite[]
+  readonly finalizeAutoLogo?: () => Promise<void>
   readonly onBadgeGeometry: ((report: BadgeGeometryReport) => void) | null | undefined
 }
 
 export async function reportBadgeGeometry({
-  framed, isExtraTopBadge, isCard, isFresh, finalRankBadge, finalRankLeft, badgeGeo, finalRankTop, isRankNetflixRibbonStyle, logoResult, logoFramed, topFramed, genreFramed, freshOverlayGeo, cardOverlayGeo, isFixedNetwork, badgeGeoFixedX, badgeGeoItems, netRel, qualityRel, bottomRel, topRel, relGapPx, CW, relMarginPx, relBandBottomMargin, isBottomStyle, qualityStackAnchor, bodyFrame, genreBadgeRect, ratingBox, separateInkSource, qualityInkSource, combinedGenreOX, combinedGenreOY, qualityBadgeOffsetX, qualityBadgeOffsetY, networkLogoOffsetX, networkLogoOffsetY, combinedTopOX, combinedTopOY, topRankLayer, famLayers, qualityDetachedInk, netGeo, relLogoTop, relLogoBottom, CH, onNetworkGeometry, topFixedActive, topAnchorActive, logoAnchorEff, networkManual, qualityManual, separateManual, bottomManual, displaced, input, geometryLayout, composites, onBadgeGeometry,
+  framed, isExtraTopBadge, isCard, isFresh, finalRankBadge, finalRankLeft, badgeGeo, finalRankTop, isRankNetflixRibbonStyle, logoResult, logoFramed, topFramed, genreFramed, freshOverlayGeo, cardOverlayGeo, isFixedNetwork, badgeGeoFixedX, badgeGeoItems, netRel, qualityRel, bottomRel, topRel, relGapPx, CW, relMarginPx, relBandBottomMargin, isBottomStyle, qualityStackAnchor, bodyFrame, genreBadgeRect, ratingBox, separateInkSource, qualityInkSource, combinedGenreOX, combinedGenreOY, qualityBadgeOffsetX, qualityBadgeOffsetY, networkLogoOffsetX, networkLogoOffsetY, combinedTopOX, combinedTopOY, topRankLayer, famLayers, qualityDetachedInk, netGeo, relLogoTop, relLogoBottom, CH, onNetworkGeometry, topFixedActive, topAnchorActive, logoAnchorEff, networkManual, qualityManual, separateManual, bottomManual, displaced, input, geometryLayout, composites, finalizeAutoLogo, onBadgeGeometry,
 }: BadgeGeometryArgs) {
   // The layout the renderer already used to pick the geometry profile: the
   // report can never disagree with the render (fallback profile vs ranked).
@@ -409,6 +410,10 @@ export async function reportBadgeGeometry({
     const src = separateInkSource
     const comps = (await opaqueComponents(src.png)).map((c) => ({ ...c, left: c.left + src.left, top: c.top + src.top }))
     badgeGeo.separate = bodyFrame(src) ?? tightenBoxesToInk([badgeGeo.separate], comps)[0]
+  }
+  if (finalizeAutoLogo && logoResult && !isFresh && !isCard) {
+    await finalizeAutoLogo()
+    badgeGeo.logo = { top: logoResult.top, left: logoResult.left, w: logoResult.w, h: logoResult.h }
   }
   onBadgeGeometry?.({
     canvasW: CW,
