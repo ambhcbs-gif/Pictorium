@@ -20,6 +20,11 @@ export async function chooseSmartLogoPlacement(
   poster: Buffer, logo: Buffer, current: LogoRect, cw: number, ch: number,
   obstacles: readonly LogoRect[], canShrink = true,
 ): Promise<LogoRect> {
+  // Portrait artwork always keeps the title on the horizontal centreline.
+  // This includes the fallback when a previous badge pass nudged it sideways.
+  // Landscape layouts retain the existing freedom to move left or right.
+  const centerHorizontally = ch > cw
+  if (centerHorizontally) current = { ...current, left: Math.round((cw - current.w) / 2) }
   const gw = GRID, gh = Math.max(1, Math.round(GRID * ch / cw))
   const { data } = await sharp(poster).resize(gw, gh, { fit: "fill" }).removeAlpha().toColourspace("srgb").raw().toBuffer({ resolveWithObject: true })
   const lum = new Float32Array(gw * gh), skin = new Float32Array(gw * gh), edge = new Float32Array(gw * gh)
@@ -61,7 +66,9 @@ export async function chooseSmartLogoPlacement(
   for (const scale of canShrink ? [1, .88, .76] : [1]) {
     const w = Math.max(1, Math.round(current.w * scale)), h = Math.max(1, Math.round(current.h * scale))
     if (w < cw * .22 || w > cw - 2 * margin || h > ch - 2 * margin) continue
-    const xs = new Set([current.left, ...Array.from({ length: 5 }, (_, i) => Math.round(margin + (cw - w - 2 * margin) * i / 4))])
+    const xs = centerHorizontally
+      ? new Set([Math.round((cw - w) / 2)])
+      : new Set([current.left, ...Array.from({ length: 5 }, (_, i) => Math.round(margin + (cw - w - 2 * margin) * i / 4))])
     const ys = new Set([current.top, ...Array.from({ length: 13 }, (_, i) => Math.round(margin + (ch - h - 2 * margin) * i / 12))])
     for (const left of xs) for (const top of ys) {
       if (left < margin || top < margin || left + w > cw - margin || top + h > ch - margin) continue

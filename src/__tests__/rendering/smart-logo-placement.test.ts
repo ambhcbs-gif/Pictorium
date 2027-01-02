@@ -16,16 +16,30 @@ async function fixtures() {
 describe("smart automatic title placement", () => {
   it("prefers empty sky above a subject and avoids actual rating/rank rectangles", async () => {
     const { logo, poster } = await fixtures()
-    const obstacles = [{left:0,top:0,w:W*.45,h:H*.1},{left:W*.80,top:0,w:W*.2,h:H*.45},{left:0,top:H*.94,w:W,h:H*.06}]
+    const obstacles = [{left:0,top:0,w:W*.45,h:H*.1},{left:W*.84,top:0,w:W*.16,h:H*.45},{left:0,top:H*.94,w:W,h:H*.06}]
     const result = await chooseSmartLogoPlacement(poster,logo,old,W,H,obstacles,false)
     expect(result.top + result.h).toBeLessThan(Math.round(H*.55))
-    expect(result.left + result.w).toBeLessThan(W*.8)
+    expect(Math.abs(result.left + result.w / 2 - W / 2)).toBeLessThanOrEqual(.5)
     expect(result.w).toBe(old.w)
+    expect(obstacles.every(o => result.left + result.w <= o.left || result.left >= o.left + o.w || result.top + result.h <= o.top || result.top >= o.top + o.h)).toBe(true)
   })
   it("preserves legacy placement on uniform background", async () => {
     const { logo } = await fixtures()
     const poster = await sharp({create:{width:W,height:H,channels:3,background:"#075584"}}).png().toBuffer()
     expect(await chooseSmartLogoPlacement(poster,logo,old,W,H,[],true)).toEqual(old)
+  })
+  it("recenters a previously offset portrait logo even on a uniform background", async () => {
+    const { logo } = await fixtures()
+    const poster = await sharp({create:{width:W,height:H,channels:3,background:"#075584"}}).png().toBuffer()
+    const offCenter = {...old,left:old.left-25}
+    const result = await chooseSmartLogoPlacement(poster,logo,offCenter,W,H,[],false)
+    expect(result).toEqual(old)
+  })
+  it("retains horizontal freedom for landscape mode", async () => {
+    const poster = await sharp({create:{width:H,height:W,channels:3,background:"#075584"}}).png().toBuffer()
+    const {logo} = await fixtures()
+    const landscape = {left:30,top:Math.round(W*.55),w:old.w,h:old.h}
+    expect(await chooseSmartLogoPlacement(poster,logo,landscape,H,W,[],false)).toEqual(landscape)
   })
   it("falls back without destructive clipping when all positions are blocked", async () => {
     const { logo, poster } = await fixtures()
@@ -38,6 +52,7 @@ describe("smart automatic title placement", () => {
     const comps = [logoLayer,badge]
     await relocateAutoLogo({poster,logo:logoLayer,originalLogo:logo,composites:comps,oldScrim:null,oldShadow:null,cw:W,ch:H,shadow:true,canShrink:false})
     expect(logoLayer.top).toBeLessThan(old.top)
+    expect(Math.abs(logoLayer.left + logoLayer.w / 2 - W / 2)).toBeLessThanOrEqual(.5)
     expect(comps[comps.length-1]).toBe(badge)
     expect(comps.indexOf(logoLayer)).toBeGreaterThan(0)
   })
@@ -64,6 +79,7 @@ describe("smart automatic title placement", () => {
     await generatePosterBuffer({...input,logoAnchor:"bc",onBadgeGeometry:g=>{manual=g}})
     expect((await sharp(buf).metadata()).width).toBe(W)
     expect(auto!.families.logo!.top).toBeLessThan(manual!.families.logo!.top)
+    expect(Math.abs(auto!.families.logo!.left + auto!.families.logo!.w / 2 - W / 2)).toBeLessThanOrEqual(.5)
     expect(manual!.families.logo!.top).toBeGreaterThan(H*.45)
   })
 })
