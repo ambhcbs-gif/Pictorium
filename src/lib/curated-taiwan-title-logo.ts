@@ -4,21 +4,28 @@ import sharp from "sharp"
 /**
  * Verified Taiwan artwork supplement. Each entry is identified by media type
  * and TMDB ID, with an original local distributor/exhibitor source, fixed
- * bytes and reviewed, title-only extraction parameters. No user supplied URL,
+ * bytes and a verified transparent logo, or reviewed title-only extraction. No user supplied URL,
  * generic scraping, OCR, or AI redrawing. Never label generated text official.
  * Source images are fetched only for a matching entry; no copyrighted poster
  * or derived image is bundled in the repository.
  */
-export interface CuratedTaiwanEntry {
+interface CuratedTaiwanSource {
   readonly sourceUrl: string
   readonly sourcePage: string
   readonly sha256: string
   readonly size: { readonly width: number; readonly height: number }
+}
+interface CuratedTaiwanPoster extends CuratedTaiwanSource {
+  readonly kind?: "poster-jpeg"
   readonly crop: { readonly left: number; readonly top: number; readonly width: number; readonly height: number }
   readonly exclude: { readonly left: number; readonly top: number }
   readonly ink: readonly [number, number, number]
   readonly alphaRed: readonly [number, number]
 }
+interface CuratedTaiwanPng extends CuratedTaiwanSource {
+  readonly kind: "transparent-png"
+}
+export type CuratedTaiwanEntry = CuratedTaiwanPoster | CuratedTaiwanPng
 const entries: Readonly<Record<string, CuratedTaiwanEntry>> = Object.freeze({
   // Sony Pictures Taiwan, Vieshow 2022 theatrical re-release. IMDb tt5726616.
   // Yellow lettering on blue, including the embedded English signature that
@@ -32,6 +39,16 @@ const entries: Readonly<Record<string, CuratedTaiwanEntry>> = Object.freeze({
     exclude: { left: 440, top: 398 },
     ink: [247,235,19],
     alphaRed: [12,235],
+  },
+  // Netflix Taiwan canonical title page (IMDb tt8962124 / Netflix 81037371).
+  // Exact white Traditional Chinese title-treatment image, not the Netflix brand logo.
+  // Public CDN link may change: do not search alternate hashes or scrape on expiry.
+  "tv:82596": {
+    kind: "transparent-png",
+    sourceUrl: "https://occ-0-3012-993.1.nflxso.net/dnm/api/v6/S4oi7EPZbv2UEPaukW54OORa0S8/AAAABQSeMiyCD7GUPCC5sX2IYnlkNuyX2ycWtAL_AlKOHz5krK1-cpF_hAJU9zlEtaAiomGeKwYcetBZblBfbm0lwJyBkOjHL5O8iA.png?r=d1b",
+    sourcePage: "https://www.netflix.com/tw/title/81037371",
+    sha256: "da9f3ea3aeb1c723ce8db8092faff647dfe8219d1617b92c6237e26d479d4b38",
+    size:{width:361,height:87},
   },
 })
 export interface CuratedTaiwanLogo {
@@ -52,7 +69,16 @@ export async function extractCuratedTaiwanLogo(source: Buffer, entry: CuratedTai
     if (source.length > 1_048_576 || createHash("sha256").update(source).digest("hex") !== entry.sha256) return null
     const image = sharp(source, { limitInputPixels: 2_000_000 })
     const meta = await image.metadata()
-    if (meta.width !== entry.size.width || meta.height !== entry.size.height || meta.format !== "jpeg") return null
+    if (meta.width !== entry.size.width || meta.height !== entry.size.height) return null
+    if (entry.kind === "transparent-png") {
+      if(meta.format !== "png" || !meta.hasAlpha || (meta.pages ?? 1) !== 1)return null
+      // Validate genuine visible and transparent pixels. Return the verified
+      // PNG unchanged (including its original alpha and resolution).
+      const {channels}=await sharp(source,{limitInputPixels:2_000_000}).ensureAlpha().stats()
+      const alpha=channels.at(-1)
+      return alpha && alpha.min < 255 && alpha.max > 0 && alpha.mean > 1 && alpha.mean < 254 ? source : null
+    }
+    if (meta.format !== "jpeg") return null
     const { data, info } = await image.extract(entry.crop).toColourspace("srgb").removeAlpha().raw().toBuffer({ resolveWithObject: true })
     const { width, height, channels } = info
     if (channels !== 3 || width !== entry.crop.width || height !== entry.crop.height) return null
@@ -83,7 +109,7 @@ async function loadEntry(entry: CuratedTaiwanEntry): Promise<CuratedTaiwanLogo |
   try {
     // Exact allowlisted source URL, no credentials/cookies, no redirects.
     const res = await fetch(entry.sourceUrl, { redirect: "error", credentials: "omit", signal: AbortSignal.timeout(5000), cache:"no-store" })
-    if (!res.ok || !res.body || !/^image\/jpeg(?:;|$)/i.test(res.headers.get("content-type") ?? "") ||
+    if (!res.ok || !res.body || !(entry.kind === "transparent-png" ? /^image\/png(?:;|$)/i : /^image\/jpeg(?:;|$)/i).test(res.headers.get("content-type") ?? "") ||
         Number(res.headers.get("content-length") ?? 0) > CAP) return null
     const reader = res.body.getReader()
     const chunks: Uint8Array[] = []

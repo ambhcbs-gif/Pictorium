@@ -19,6 +19,8 @@ describe("reviewed Taiwan poster wordmark supplement",()=>{
     expect(curatedTaiwanEntry("movie",398818)?.sourcePage).toContain("vscinemas.com.tw")
     expect(curatedTaiwanEntry("tv",398818)).toBeUndefined()
     expect(curatedTaiwanEntry("movie",398819)).toBeUndefined()
+    expect(curatedTaiwanEntry("tv",82596)?.sourcePage).toBe("https://www.netflix.com/tw/title/81037371")
+    expect(curatedTaiwanEntry("movie",82596)).toBeUndefined()
   })
   it("never fetches arbitrary or unregistered IDs",async()=>{
     const spy=vi.spyOn(globalThis,"fetch")
@@ -46,6 +48,20 @@ describe("reviewed Taiwan poster wordmark supplement",()=>{
       observed++
     }
     expect(observed).toBeGreaterThan(500)
+  })
+  it("passes a verified original transparent PNG through byte-for-byte",async()=>{
+    const source=await sharp(Buffer.from('<svg width="110" height="40"><rect x="8" y="6" width="94" height="28" fill="#ffffff"/></svg>')).png().toBuffer()
+    const entry:CuratedTaiwanEntry={
+      kind:"transparent-png",sourceUrl:"https://example.invalid/logo.png",sourcePage:"https://example.invalid/title",
+      sha256:createHash("sha256").update(source).digest("hex"),size:{width:110,height:40},
+    }
+    expect(await extractCuratedTaiwanLogo(source,entry)).toBe(source)
+    expect(await extractCuratedTaiwanLogo(source,{...entry,sha256:"0".repeat(64)})).toBeNull()
+    expect(await extractCuratedTaiwanLogo(source,{...entry,size:{width:109,height:40}})).toBeNull()
+    for(const transparent of [false,true]){
+      const invalid=await sharp({create:{width:110,height:40,channels:4,background:{r:255,g:255,b:255,alpha:transparent?0:1}}}).png().toBuffer()
+      expect(await extractCuratedTaiwanLogo(invalid,{...entry,sha256:createHash("sha256").update(invalid).digest("hex")})).toBeNull()
+    }
   })
   it("fails closed if source bytes or geometry change",async()=>{
     const {source,entry}=await fixture()
