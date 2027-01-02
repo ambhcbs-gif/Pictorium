@@ -45,13 +45,17 @@ export function taiwanTitleArtworkPool<T extends ArtworkLocale>(
 }
 
 /** Prefer an existing region-tagged printed Taiwan title rather than fabricate
- * a second wordmark. An explicit choice or any confirmed logo takes precedence.
- * The caller owns manual/saved/shape gating; generic zh/CN/HK never qualify.
+ * a second wordmark when a clean composition is not available. Prefer a
+ * textless base in the requested shape plus one title when auto-wordmark is
+ * enabled. The caller owns manual/saved/shape gating; generic zh/CN/HK never qualify.
  */
 export function selectTaiwanPrintedFallback<T extends ArtworkLocale>(
   images: readonly T[], titleLang: string, hasConfirmedLogo: boolean,
+  preferCleanComposition = false,
 ): T | undefined {
-  return isTaiwanTitleLang(titleLang) && !hasConfirmedLogo ? images.find(isTaiwanArtwork) : undefined
+  return isTaiwanTitleLang(titleLang) && !hasConfirmedLogo
+    && !(preferCleanComposition && images.some((image) => image.iso_639_1 === null))
+    ? images.find(isTaiwanArtwork) : undefined
 }
 
 /** Separate the Taiwan gallery from Chinese artwork of unknown/other regions. */

@@ -142,7 +142,8 @@ export function usePreviewUrl(editorCtx: PosterEditorCtx, {
   const registeredLogo = !!navigation.selected && defaultAutoWordmark
     && hasCuratedTaiwanLogoEntry(navigation.selected.media_type, navigation.selected.id)
   const hasTaiwanPrinted = !!selectTaiwanPrintedFallback(navigation.posters, titleLocale,
-    !!selectBestLogo(navigation.logos, titleLocale, titleOrigLang) || registeredLogo || !!navigation.selectedLogo || !!sanitizeLogoText(logoText))
+    !!selectBestLogo(navigation.logos, titleLocale, titleOrigLang) || registeredLogo || !!navigation.selectedLogo || !!sanitizeLogoText(logoText),
+    !defaultDisableCleanPosters && !logoDisabled && autoWordmarkSource !== null)
   const portraitBaseEligible = posterShape !== "landscape"
     && !!navigation.selected
     && !!navigation.previewPoster
@@ -182,7 +183,8 @@ export function usePreviewUrl(editorCtx: PosterEditorCtx, {
   // un wordmark automatico). `true`/`false` stabile per le deps del callback.
   const landscapeBackdrop = posterShape === "landscape"
     ? selectedBackdrop ?? selectTaiwanPrintedFallback(backdrops, titleLocale,
-      !!selectBestLogo(navigation.logos, titleLocale, titleOrigLang) || registeredLogo || !!navigation.selectedLogo || !!sanitizeLogoText(logoText))
+      !!selectBestLogo(navigation.logos, titleLocale, titleOrigLang) || registeredLogo || !!navigation.selectedLogo || !!sanitizeLogoText(logoText),
+      !editorCtx.defaultDisableCleanBackdrops && !logoDisabled && autoWordmarkSource !== null)
       ?? selectLandscapeBackdrop(backdrops, titleLocale, titleOrigLang, editorCtx.defaultDisableCleanBackdrops)
     : null
   const backdropHasPrintedTitle = !!landscapeBackdrop?.iso_639_1 && !isCustomPosterUrl(landscapeBackdrop.file_path)

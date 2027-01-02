@@ -316,10 +316,20 @@ describe("auto wordmark — clean poster base", () => {
     expect(getCuratedTaiwanLogo).toHaveBeenCalledWith("movie",88,expect.anything())
   })
 
-  it("Taiwan mode keeps a regional printed poster instead of generating a duplicate logo", async () => {
+  it("Taiwan mode prefers a clean same-shape poster with just one regional wordmark", async () => {
     detailsTitle = "台灣片名"
     posterList = [img("/clean.jpg", null), {...img("/hk.jpg", "zh"), iso_3166_1:"HK"}, {...img("/tw.jpg", "zh"), iso_3166_1:"TW"}]
     logoList = [img("/logo-en.png", "en"), {...img("/hk.png", "zh"),iso_3166_1:"HK"}]
+    const input = await get(`${BASE_URL}&tlang=zh-tw`)
+    expect(input.posterSrc).toBe("/clean.jpg")
+    expect(input.logoSrc).toContain("text-logo-auto:")
+    expect(input.logoFetch).toBeInstanceOf(Buffer)
+  })
+
+  it("Taiwan mode respects a user's explicit preference for printed art", async () => {
+    detailsTitle = "台灣片名"
+    posterList = [img("/clean.jpg", null), {...img("/tw.jpg", "zh"), iso_3166_1:"TW"}]
+    serverDefaults = { ...serverDefaults, disableCleanPosters: true }
     const input = await get(`${BASE_URL}&tlang=zh-tw`)
     expect(input.posterSrc).toBe("/tw.jpg")
     expect(input.logoFetch).toBeNull()
@@ -361,10 +371,18 @@ describe("auto wordmark — clean poster base", () => {
     expect(input.logoFetch).toBeNull()
   })
 
-  it("Taiwan landscape prefers the original Taiwan printed backdrop without a second title", async () => {
+  it("Taiwan landscape prefers a textless backdrop and single title when available", async () => {
     detailsTitle = "台灣片名"
     posterList = [img("/clean.jpg",null)]
     backdrops = [img("/bd-clean.jpg",null), {...img("/bd-tw.jpg","zh"),iso_3166_1:"TW"}]
+    const input = await get(`${BASE_URL}&tlang=zh-tw&shape=landscape`)
+    expect(input.posterSrc).toBe("/bd-clean.jpg")
+    expect(input.logoSrc).toContain("text-logo-auto:")
+  })
+
+  it("Taiwan landscape retains original printed art if the clean backdrop is missing", async () => {
+    detailsTitle = "台灣片名"
+    backdrops = [{...img("/bd-tw.jpg","zh"),iso_3166_1:"TW"}]
     const input = await get(`${BASE_URL}&tlang=zh-tw&shape=landscape`)
     expect(input.posterSrc).toBe("/bd-tw.jpg")
     expect(input.logoFetch).toBeNull()

@@ -66,11 +66,11 @@ function setup({ logoAutoSelected = true, poster = CLEAN, posters = [CLEAN], log
 }
 
 describe("changing the title language with a title open", () => {
-  it("prefers Taiwan printed artwork when switching a clean auto poster to zh-TW", async () => {
+  it("keeps a clean auto poster when switching to zh-TW with automatic wordmark enabled", async () => {
     const h = setup({posters:[CLEAN,POSTER_TW],targetLang:"zh-tw",logo:null})
     h.start()
     await h.finish()
-    expect(h.setPreviewPoster).toHaveBeenCalledWith(POSTER_TW)
+    expect(h.setPreviewPoster).toHaveBeenCalledWith(expect.objectContaining({file_path:CLEAN.file_path,iso_639_1:null}))
     const manual=setup({posters:[CLEAN,POSTER_TW],targetLang:"zh-tw",logo:null,posterManual:true})
     manual.start()
     await manual.finish()

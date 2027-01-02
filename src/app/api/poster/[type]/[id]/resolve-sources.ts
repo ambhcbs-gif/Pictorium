@@ -552,13 +552,20 @@ export async function resolveAutoSources(
       artwork.logoPath = null
       artwork.logoPathBuffer = null
     }
-    // A complete Taiwan-issued/title-bearing image is the next choice when
-    // no confirmed standalone logo exists. Verify the curated registry first
+    // Prefer clean same-shape art plus a single regional title. A complete
+    // Taiwan title-bearing image remains the fallback when clean art is
+    // unavailable or the user disables it. Verify the curated registry first
     // (bounded, cached, immediate for unrelated titles), never infer Taiwan
     // from an unqualified Chinese tag. Keep explicit choices authoritative.
+    const cleanEnabled = isLandscape || !(configOverride?.disableCleanPosters ?? sd.disableCleanPosters ?? false)
+    const canComposeCleanTaiwan = (isLandscape ? !preferPrintedBackdrop : cleanEnabled)
+      && !!resolveAutoWordmark({
+        enabled: autoWordmarkEnabled, preserveCase: true, title: titleMeta.autoTitle,
+        hasImageLogo: false, hasTypedText: false, logoDisabled: false, baseIsTextless: true,
+      })
     const taiwanPrintedCandidate = !queryLogo && !artwork.logoPath && !artwork.textLogo
       && !(isLandscape ? queryBackdrop : queryPortraitBase)
-      ? selectTaiwanPrintedFallback(isLandscape ? images.backdrops ?? [] : images.posters, titleLang, false)
+      ? selectTaiwanPrintedFallback(isLandscape ? images.backdrops ?? [] : images.posters, titleLang, false, canComposeCleanTaiwan)
       : undefined
     const curatedAvailable = taiwanPrintedCandidate && autoWordmarkEnabled
       ? !!(await getCuratedTaiwanLogo(mediaType, tmdbId, renderAbort.signal).catch(() => null))
@@ -580,7 +587,6 @@ export async function resolveAutoSources(
     // rotazione, base portrait da backdrop) valgono per ENTRAMBE le
     // sorgenti: un wordmark composto su un poster in lingua sarebbe un
     // doppio titolo, quindi la catena base resta quella del logo.
-    const cleanEnabled = isLandscape || !(configOverride?.disableCleanPosters ?? sd.disableCleanPosters ?? false)
     const clean = cleanEnabled ? images.posters.find((p: TMDBImage) => p.iso_639_1 === null) : undefined
     // Wordmark automatico (titolo senza alcun logo TMDB): eleggibile solo con
     // una base che NON ha un titolo cotto — poster clean, landscape (base =

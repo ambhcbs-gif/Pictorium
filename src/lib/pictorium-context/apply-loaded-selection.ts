@@ -284,6 +284,10 @@ export function applyLoadedSelectionImpl(ed: ApplyLoadedSelectionImplEditor, p: 
     const taiwanPrinted = openShape !== "landscape" ? selectTaiwanPrintedFallback(
       autoPosters ?? [], titleLang, !!selectBestLogo(data.logos ?? [], titleLang, details.original_language)
         || (defaultAutoWordmark && hasCuratedTaiwanLogoEntry(itemType, itemId)),
+      !defaultDisableCleanPosters && !!resolveAutoWordmark({
+        enabled: defaultAutoWordmark, preserveCase: true, title: details.title || details.name || item.title || item.name || null,
+        hasImageLogo: false, hasTypedText: false, logoDisabled: false, baseIsTextless: true,
+      }),
     ) : undefined
     if (taiwanPrinted) {
       chosenPoster = taiwanPrinted

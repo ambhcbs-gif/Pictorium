@@ -107,6 +107,10 @@ export function usePosterLocaleRefresh(editorCtx: PosterEditorCtx, {
             autoPosters ?? [], titleLang, !!selectBestLogo(data.logos ?? [], titleLang, details.original_language)
               || (defaultAutoWordmark && hasCuratedTaiwanLogoEntry(item.media_type, item.id))
               || (!!selectedLogoRef.current && selectedLogoRef.current !== autoLogoBefore) || !!editorCtx.logoText?.trim(),
+            !defaultDisableCleanPosters && !!resolveAutoWordmark({
+              enabled: defaultAutoWordmark, preserveCase: true, title: details.title || details.name || item.title || item.name || null,
+              hasImageLogo: false, hasTypedText: false, logoDisabled: editorCtx.logoDisabled, baseIsTextless: true,
+            }),
           ) : undefined
           if (taiwanPrinted) {
             navigation.setPreviewPoster(taiwanPrinted)

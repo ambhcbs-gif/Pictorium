@@ -9,6 +9,7 @@ import { selectBestLogo } from "@/lib/logo-selection"
 import { hasCuratedTaiwanLogoEntry } from "@/lib/curated-taiwan-artwork-data"
 import { resolveTitleLang, selectLandscapeBackdrop, selectTaiwanPrintedFallback } from "@/lib/title-language"
 import { isCustomPosterUrl } from "@/lib/utils"
+import { resolveAutoWordmark } from "@/lib/text-logo"
 
 /** Selezioni automatiche al cambio formato: sfondo in orizzontale, logo su base pulita. */
 export function useShapeAutoSelect({ selectedMapping, selectedMappingKey, hasMapping }: {
@@ -20,6 +21,7 @@ export function useShapeAutoSelect({ selectedMapping, selectedMappingKey, hasMap
   // Base portrait composta dal server (backdrop + logo): unica base verticale
   // senza titolo cotto oltre al clean. Guida l'auto-logo in portrait.
   const portraitBaseBackdropPath = usePSelector((v) => v.portraitBaseBackdropPath)
+  const selected = usePSelector((v) => v.selected)
   const selectedLogo = usePSelector((v) => v.selectedLogo)
   const logos = usePSelector((v) => v.logos)
   const titleOrigLang = usePSelector((v) => v.titleOrigLang)
@@ -34,6 +36,10 @@ export function useShapeAutoSelect({ selectedMapping, selectedMappingKey, hasMap
   const registeredLogo = ed.defaultAutoWordmark && hasCuratedTaiwanLogoEntry(mediaType, Number(id))
   const hasConfirmedLogo = !!selectBestLogo(logos, titleLang, titleOrigLang) || registeredLogo
     || (!!selectedLogo && !ed.logoAutoSelected) || !!ed.logoText?.trim()
+  const preferCleanComposition = !ed.defaultDisableCleanBackdrops && !!resolveAutoWordmark({
+    enabled: ed.defaultAutoWordmark, preserveCase: true, title: selected?.title || selected?.name || null,
+    hasImageLogo: false, hasTypedText: false, logoDisabled: ed.logoDisabled, baseIsTextless: true,
+  })
   const backdropInitKeyRef = useRef<string | null>(null)
   const automaticBackdropRef = useRef<TMDBImage | null>(null)
   const recordBackdropPick = useCallback((img: TMDBImage, automatic = false) => {
@@ -93,7 +99,7 @@ export function useShapeAutoSelect({ selectedMapping, selectedMappingKey, hasMap
       return
     }
     const candidates = ed.backdrops.filter((b) => !excluded.has(b.file_path))
-    const next = selectTaiwanPrintedFallback(candidates, titleLang, hasConfirmedLogo)
+    const next = selectTaiwanPrintedFallback(candidates, titleLang, hasConfirmedLogo, preferCleanComposition)
       ?? selectLandscapeBackdrop(candidates, titleLang, titleOrigLang, ed.defaultDisableCleanBackdrops)
     if (canRefresh) backdropInitKeyRef.current = selectedMappingKey
     if (!next || next.file_path === ed.selectedBackdrop?.file_path) return
@@ -103,10 +109,10 @@ export function useShapeAutoSelect({ selectedMapping, selectedMappingKey, hasMap
     recordBackdropPick(next, true)
     void selectBackdrop(next)
     backdropInitKeyRef.current = selectedMappingKey
-  }, [ed.posterShape, ed.selectedBackdrop, hasMapping, selectedMapping, selectedMappingKey, ed.backdrops, ed.excludedBackdrops, ed.defaultDisableCleanBackdrops, titleLang, titleOrigLang, hasConfirmedLogo, recordBackdropPick, selectBackdrop]) // eslint-disable-line react-hooks/exhaustive-deps -- dipendenze granulari intenzionali: `ed` intero rifarebbe scattare l'effetto a ogni tick editor
+  }, [ed.posterShape, ed.selectedBackdrop, hasMapping, selectedMapping, selectedMappingKey, ed.backdrops, ed.excludedBackdrops, ed.defaultDisableCleanBackdrops, titleLang, titleOrigLang, hasConfirmedLogo, preferCleanComposition, recordBackdropPick, selectBackdrop]) // eslint-disable-line react-hooks/exhaustive-deps -- dipendenze granulari intenzionali: `ed` intero rifarebbe scattare l'effetto a ogni tick editor
 
   const cleanPoster = previewPoster?.iso_639_1 === null
-  const effectiveBackdrop = ed.selectedBackdrop ?? selectTaiwanPrintedFallback(ed.backdrops, titleLang, hasConfirmedLogo) ?? selectLandscapeBackdrop(ed.backdrops, titleLang, titleOrigLang, ed.defaultDisableCleanBackdrops)
+  const effectiveBackdrop = ed.selectedBackdrop ?? selectTaiwanPrintedFallback(ed.backdrops, titleLang, hasConfirmedLogo, preferCleanComposition) ?? selectLandscapeBackdrop(ed.backdrops, titleLang, titleOrigLang, ed.defaultDisableCleanBackdrops)
   const backdropHasTitle = !!effectiveBackdrop?.iso_639_1
 
   // Landscape: senza logo seleziona in automatico il best logo (la base è
