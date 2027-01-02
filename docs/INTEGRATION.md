@@ -272,3 +272,18 @@ The short version for integrators:
 ### Taiwan chart country
 
 Select **Taiwan** as the chart country (independent of the UI language or poster title language). The movie and series charts query JustWatch with country `TW`; Taiwan metadata uses TMDB `zh-TW`. For streaming-platform charts, the existing Taiwan FlixPatrol crawler feed is checked for freshness and usable IDs before the existing same-country JustWatch fallback. A missing or rejected Taiwan chart never substitutes worldwide ranks as Taiwan ranks.
+
+### Taiwan clearlogo for detail pages (personal Taiwan edition)
+
+For a metadata provider supporting a custom **Logo URL pattern**, use
+`https://YOUR-INSTANCE/api/logo/{type}/{tmdb_id|imdb_id|id}?rv=LOGO_VERSION`
+where the provider supports fallback placeholders (BingeCat). Alternatively use
+`https://YOUR-INSTANCE/api/logo/{type}/{imdb_id}`. The endpoint accepts movie/series
+and IMDb or TMDB IDs; returns a standalone transparent PNG, never a poster.
+It respects saved manual logo choices and explicit no-logo, prefers artwork
+tagged Taiwan, otherwise renders the Taiwan title (original title if unavailable)
+with a subtle shadow, no outline, and original-logo color/proportion reference
+when available. No API key is needed in the URL when the instance has configured
+keys. This does not replace background, landscape or poster patterns. Preserve
+the metadata provider's other settings; an app's own artwork enrichment may
+override the logo. This endpoint is confined to the personal edition.
