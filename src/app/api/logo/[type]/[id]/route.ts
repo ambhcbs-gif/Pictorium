@@ -19,6 +19,7 @@ function pngResponse(result:StandaloneLogoResult):Response {
   return new Response(new Uint8Array(result.png),{headers:{
     ...CORS,"Content-Type":"image/png","X-Content-Type-Options":"nosniff",
     "X-Pictorium-Logo-Source":result.source,"X-Pictorium-Logo-Version":RENDER_VERSION,
+    "X-Pictorium-Logo-Contrast":result.contrastAdjusted?"dark-background-lift":"original",
     "Cache-Control":result.transient?"public, max-age=60":"public, max-age=1800, s-maxage=1800",
   }})
 }

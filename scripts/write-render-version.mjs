@@ -80,6 +80,7 @@ const RENDER_FILES = [
   "src/lib/badge-svg/text-logo.ts",
   "src/lib/title-logo-reference.ts",
   "src/lib/curated-taiwan-title-logo.ts",
+  "src/lib/detail-logo-contrast.ts",
   "src/lib/badge-svg/top-badges.ts",
   "src/lib/badges.ts",
   "src/lib/blur.ts",

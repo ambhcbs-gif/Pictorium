@@ -8,10 +8,11 @@ import { fetchValidatedCustomImage } from "./custom-poster-base"
 import { selectTitleLogoReference, analyzeTitleLogoReference } from "./title-logo-reference"
 import { isCustomPosterUrl } from "./utils"
 import { curatedTaiwanEntry, getCuratedTaiwanLogo } from "./curated-taiwan-title-logo"
+import { adaptDetailImageLogo, adaptDetailTextLogoStyle } from "./detail-logo-contrast"
 import type { Mapping } from "./types"
 
 export type StandaloneLogoSource = "official-tw" | "official-tw-curated" | "taiwan-text" | "original-text" | "saved-image" | "saved-text" | "disabled";
-export interface StandaloneLogoResult { png: Buffer; source: StandaloneLogoSource; transient?: boolean }
+export interface StandaloneLogoResult { png: Buffer; source: StandaloneLogoSource; transient?: boolean; contrastAdjusted?: boolean }
 export interface StandaloneLogoRequest {
   mediaType: "movie" | "tv";
   tmdbId: number;
@@ -69,12 +70,18 @@ export async function renderStandaloneLogo({mediaType,tmdbId,tmdbKey,mapping,sig
     const official=logos.find(l=>isTaiwanArtwork(l) && safeTmdbPath(l.file_path))
     if (official) {
       const png=await manualImage(official.file_path,signal)
-      if (png) return {png,source:"official-tw"}
+      if (png) {
+        const display = await adaptDetailImageLogo(png)
+        return {png:display.png,source:"official-tw",contrastAdjusted:display.adjusted}
+      }
       transient=true
     }
     if (curatedTaiwanEntry(mediaType,tmdbId)) {
       const curated = await getCuratedTaiwanLogo(mediaType,tmdbId,signal)
-      if (curated) return { png: curated.png, source: "official-tw-curated" }
+      if (curated) {
+        const display = await adaptDetailImageLogo(curated.png)
+        return { png:display.png, source:"official-tw-curated",contrastAdjusted:display.adjusted }
+      }
       transient = true
     }
   }
@@ -102,9 +109,10 @@ export async function renderStandaloneLogo({mediaType,tmdbId,tmdbKey,mapping,sig
       }
     } catch { transient=true }
   }
-  const png=await buildTextLogoBuffer(textLogo.text,textLogo.font,style)
+  const adapted = typed ? {style,adjusted:false} : adaptDetailTextLogoStyle(style)
+  const png=await buildTextLogoBuffer(textLogo.text,textLogo.font,adapted.style)
   // Details are already normalized by the shared strict Taiwan metadata path.
   // Compare explicit original text, not a guessed region inferred from script.
   const isLocal=!!localized && localized!==originalTitle
-  return {png,source:typed?"saved-text":isLocal?"taiwan-text":"original-text",transient}
+  return {png,source:typed?"saved-text":isLocal?"taiwan-text":"original-text",transient,contrastAdjusted:adapted.adjusted}
 }
