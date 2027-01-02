@@ -18,8 +18,9 @@ import { fetchValidatedCustomImage } from "@/lib/custom-poster-base"
 import { isCustomPosterUrl } from "@/lib/utils"
 import { selectBestLogo, logoBestLogoFallbackReason } from "@/lib/logo-selection"
 import { resolveAutoWordmark, resolveTextLogo } from "@/lib/text-logo"
+import { getCuratedTaiwanLogo } from "@/lib/curated-taiwan-title-logo"
 import { selectTitleLogoReference } from "@/lib/title-logo-reference"
-import { isTaiwanTitleLang, posterImageLanguages, selectLandscapeBackdrop, taiwanTitleArtworkPool } from "@/lib/title-language"
+import { isTaiwanTitleLang, posterImageLanguages, selectLandscapeBackdrop, selectTaiwanPrintedFallback, taiwanTitleArtworkPool } from "@/lib/title-language"
 import { combineAbortSignals } from "@/lib/abort-signal"
 import { cachedImageBytes } from "@/lib/image-bytes-cache"
 import { timedFetch, readResponseBodyCapped } from "@/lib/outbound-stats"
@@ -454,7 +455,7 @@ export async function resolveAutoSources(
     const landscapeBackdrop = isLandscape
       ? selectLandscapeBackdrop(images.backdrops ?? [], titleLang, details.original_language, preferPrintedBackdrop)
       : undefined
-    const backdropHasPrintedTitle = isLandscape && !!(queryBackdrop
+    let backdropHasPrintedTitle = isLandscape && !!(queryBackdrop
       ? allBackdrops.find((image) => image.file_path === queryBackdrop)?.iso_639_1
       : landscapeBackdrop?.iso_639_1)
     artwork.autoBackdropHasPrintedTitle = !!landscapeBackdrop?.iso_639_1
@@ -551,6 +552,30 @@ export async function resolveAutoSources(
       artwork.logoPath = null
       artwork.logoPathBuffer = null
     }
+    // A complete Taiwan-issued/title-bearing image is the next choice when
+    // no confirmed standalone logo exists. Verify the curated registry first
+    // (bounded, cached, immediate for unrelated titles), never infer Taiwan
+    // from an unqualified Chinese tag. Keep explicit choices authoritative.
+    const taiwanPrintedCandidate = !queryLogo && !artwork.logoPath && !artwork.textLogo
+      && !(isLandscape ? queryBackdrop : queryPortraitBase)
+      ? selectTaiwanPrintedFallback(isLandscape ? images.backdrops ?? [] : images.posters, titleLang, false)
+      : undefined
+    const curatedAvailable = taiwanPrintedCandidate && autoWordmarkEnabled
+      ? !!(await getCuratedTaiwanLogo(mediaType, tmdbId, renderAbort.signal).catch(() => null))
+      : false
+    // Confirm the image is downloadable before selecting it. The same bytes
+    // go to Block A, so a successful fallback adds no duplicate image request.
+    const taiwanPrintedBuffer = !curatedAvailable && taiwanPrintedCandidate
+      ? await fetchImg(isLandscape ? landscapeBackdropUrl(taiwanPrintedCandidate.file_path) : imgSrc(taiwanPrintedCandidate.file_path), renderAbort.signal).catch(() => null)
+      : null
+    const taiwanPrintedFallback = taiwanPrintedBuffer ? taiwanPrintedCandidate : undefined
+    if (isLandscape && taiwanPrintedFallback) {
+      artwork.autoBackdropPath = taiwanPrintedFallback.file_path
+      artwork.backdropPathBuffer = taiwanPrintedBuffer
+      artwork.logoFallbackReason = "taiwan-printed-backdrop"
+      artwork.autoBackdropHasPrintedTitle = true
+      backdropHasPrintedTitle = true
+    }
     // Un titolo ha un logo (immagine o wordmark)? I gate sotto (clean,
     // rotazione, base portrait da backdrop) valgono per ENTRAMBE le
     // sorgenti: un wordmark composto su un poster in lingua sarebbe un
@@ -563,7 +588,7 @@ export async function resolveAutoSources(
     // primo backdrop nel ramo senza clean. Nessun logo immagine e nessun testo
     // digitato: quelli vincono sempre. Con clean disabilitati la catena "in
     // lingua" resta storica (poster col titolo stampato, nessun wordmark).
-    if (!artwork.logoPath && !artwork.textLogo && cleanEnabled) {
+    if (!taiwanPrintedFallback && !artwork.logoPath && !artwork.textLogo && cleanEnabled) {
       const auto = resolveAutoWordmark({
         enabled: autoWordmarkEnabled,
         preserveCase: isTaiwanTitleLang(titleLang),
@@ -589,7 +614,13 @@ export async function resolveAutoSources(
     // il ramo clean è saltato del tutto e si usa la catena in lingua sotto
     // (badge invariati, niente logo sopra in portrait). Mapping salvati e
     // scelta manuale (query poster=) non passano di qui.
-    if (clean) {
+    if (!isLandscape && taiwanPrintedFallback) {
+      artwork.posterPath = taiwanPrintedFallback.file_path
+      artwork.posterPathBuffer = taiwanPrintedBuffer
+      artwork.autoPosterClean = false
+      artwork.logoFallbackReason = "taiwan-printed-poster"
+      log.info("Taiwan printed poster — no generated wordmark", { mediaType, tmdbId })
+    } else if (clean) {
       // Ramo clean: best-fit pesca solo dalla pool clean, quindi il poster
       // finale resta clean (logo tenuto) salvo il fallback in lingua sotto.
       artwork.autoPosterClean = true

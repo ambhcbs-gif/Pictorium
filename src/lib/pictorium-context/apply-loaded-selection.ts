@@ -4,9 +4,10 @@ import type { PosterEditorCtx } from "@/lib/contexts/PosterEditorContext"
 import { BADGE_FRAME_FAMILIES, BADGE_FRAME_REGISTRY, frameShapeApplies } from "@/lib/badge-frame"
 import { sanitizeEpisodeThumbnailStills } from "../episode-stills"
 import { defaultFadeForPoster, defaultHeightForPoster } from "../gradient-presets"
-import { autoLogoSelection, logoEffectiveAutoScale } from "../logo-selection"
+import { autoLogoSelection, logoEffectiveAutoScale, selectBestLogo } from "../logo-selection"
 import { resolveOpenPosterFreshScope, resolveOpenPosterLayoutOthers, resolveOpenPosterLayout } from "../poster-layout-resolve"
-import { isTaiwanArtwork, isTaiwanTitleLang, taiwanTitleArtworkPool } from "../title-language"
+import { isTaiwanArtwork, isTaiwanTitleLang, selectTaiwanPrintedFallback, taiwanTitleArtworkPool } from "../title-language"
+import { hasCuratedTaiwanLogoEntry } from "../curated-taiwan-artwork-data"
 import { TEXT_LOGO_DEFAULT_FONT, resolveAutoWordmark } from "../text-logo"
 import { isTvdbArtworkUrl } from "../tvdb-gallery-types"
 import { type Mapping, type PosterShape, type SearchResult, type TMDBImage, effectiveMappingForShape } from "../types"
@@ -280,7 +281,14 @@ export function applyLoadedSelectionImpl(ed: ApplyLoadedSelectionImplEditor, p: 
       ? autoPosters?.find((p: TMDBImage) => p.iso_639_1 !== null)
       : undefined
     let chosenPoster: TMDBImage | null = null
-    if (clean && !defaultDisableCleanPosters) {
+    const taiwanPrinted = openShape !== "landscape" ? selectTaiwanPrintedFallback(
+      autoPosters ?? [], titleLang, !!selectBestLogo(data.logos ?? [], titleLang, details.original_language)
+        || (defaultAutoWordmark && hasCuratedTaiwanLogoEntry(itemType, itemId)),
+    ) : undefined
+    if (taiwanPrinted) {
+      chosenPoster = taiwanPrinted
+      navigation.setPreviewPoster(taiwanPrinted)
+    } else if (clean && !defaultDisableCleanPosters) {
       const autoLogo = autoLogoSelection(data.logos || [], titleLang, details.original_language, `${itemType}/${itemId}`)
       if (autoLogo) {
         chosenPoster = clean

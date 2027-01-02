@@ -44,6 +44,16 @@ export function taiwanTitleArtworkPool<T extends ArtworkLocale>(
     .sort((a, b) => taiwanArtworkRank(a, originalLang) - taiwanArtworkRank(b, originalLang))
 }
 
+/** Prefer an existing region-tagged printed Taiwan title rather than fabricate
+ * a second wordmark. An explicit choice or any confirmed logo takes precedence.
+ * The caller owns manual/saved/shape gating; generic zh/CN/HK never qualify.
+ */
+export function selectTaiwanPrintedFallback<T extends ArtworkLocale>(
+  images: readonly T[], titleLang: string, hasConfirmedLogo: boolean,
+): T | undefined {
+  return isTaiwanTitleLang(titleLang) && !hasConfirmedLogo ? images.find(isTaiwanArtwork) : undefined
+}
+
 /** Separate the Taiwan gallery from Chinese artwork of unknown/other regions. */
 export function artworkGalleryLanguage(image: ArtworkLocale, titleLang: string): string | null {
   if (isTaiwanTitleLang(titleLang) && isTaiwanArtwork(image)) return TITLE_LANG_TAIWAN

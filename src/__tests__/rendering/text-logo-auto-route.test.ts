@@ -316,6 +316,71 @@ describe("auto wordmark — clean poster base", () => {
     expect(getCuratedTaiwanLogo).toHaveBeenCalledWith("movie",88,expect.anything())
   })
 
+  it("Taiwan mode keeps a regional printed poster instead of generating a duplicate logo", async () => {
+    detailsTitle = "台灣片名"
+    posterList = [img("/clean.jpg", null), {...img("/hk.jpg", "zh"), iso_3166_1:"HK"}, {...img("/tw.jpg", "zh"), iso_3166_1:"TW"}]
+    logoList = [img("/logo-en.png", "en"), {...img("/hk.png", "zh"),iso_3166_1:"HK"}]
+    const input = await get(`${BASE_URL}&tlang=zh-tw`)
+    expect(input.posterSrc).toBe("/tw.jpg")
+    expect(input.logoFetch).toBeNull()
+  })
+
+  it("Taiwan mode retains the clean base when a confirmed Taiwanese logo exists", async () => {
+    detailsTitle = "台灣片名"
+    posterList = [img("/clean.jpg", null), {...img("/tw.jpg", "zh"), iso_3166_1:"TW"}]
+    logoList = [{...img("/tw-logo.png", "zh"),iso_3166_1:"TW"}]
+    const input = await get(`${BASE_URL}&tlang=zh-tw`)
+    expect(input.posterSrc).toBe("/clean.jpg")
+    expect(input.logoSrc).toBe("/tw-logo.png")
+  })
+
+  it("Taiwan mode retains verified curated official logo ahead of a printed poster", async () => {
+    detailsTitle = "台灣片名"
+    posterList = [img("/clean.jpg", null), {...img("/tw.jpg", "zh"), iso_3166_1:"TW"}]
+    const curated=await sharp({create:{width:100,height:40,channels:4,background:"#ffff00"}}).png().toBuffer()
+    vi.mocked(getCuratedTaiwanLogo).mockResolvedValue({png:curated,key:"curated-tw:fixture"})
+    const input=await get(`${BASE_URL}&tlang=zh-tw`)
+    expect(input.posterSrc).toBe("/clean.jpg")
+    expect(input.logoFetch!.equals(curated)).toBe(true)
+  })
+
+  it("Taiwan mode never substitutes a generic Chinese or Hong Kong poster for missing official artwork", async () => {
+    detailsTitle = "台灣片名"
+    posterList = [img("/clean.jpg", null), img("/unknown.jpg","zh"), {...img("/hk.jpg", "zh"), iso_3166_1:"HK"}]
+    const input=await get(`${BASE_URL}&tlang=zh-tw`)
+    expect(input.posterSrc).toBe("/clean.jpg")
+    expect(input.logoSrc).toContain("text-logo-auto:")
+  })
+
+  it("Taiwan mode keeps a printed poster ahead of backdrop crop when a logo is missing", async () => {
+    detailsTitle = "台灣片名"
+    posterList = [{...img("/tw.jpg", "zh"), iso_3166_1:"TW"}]
+    backdrops=[img("/bd-clean.jpg",null)]
+    const input=await get(`${BASE_URL}&tlang=zh-tw`)
+    expect(input.posterSrc).toBe("/tw.jpg")
+    expect(input.logoFetch).toBeNull()
+  })
+
+  it("Taiwan landscape prefers the original Taiwan printed backdrop without a second title", async () => {
+    detailsTitle = "台灣片名"
+    posterList = [img("/clean.jpg",null)]
+    backdrops = [img("/bd-clean.jpg",null), {...img("/bd-tw.jpg","zh"),iso_3166_1:"TW"}]
+    const input = await get(`${BASE_URL}&tlang=zh-tw&shape=landscape`)
+    expect(input.posterSrc).toBe("/bd-tw.jpg")
+    expect(input.logoFetch).toBeNull()
+  })
+
+  it("unavailable printed Taiwan artwork falls back to generated title on a clean poster", async () => {
+    detailsTitle = "台灣片名"
+    posterList=[img("/clean.jpg",null),{...img("/broken-tw.jpg","zh"),iso_3166_1:"TW"}]
+    const png=await sharp({create:{width:500,height:750,channels:4,background:"#101010"}}).png().toBuffer()
+    vi.spyOn(globalThis,"fetch").mockImplementation(async url=>String(url).includes("broken-tw.jpg")
+      ? new Response(null,{status:404}) : new Response(new Uint8Array(png),{status:200,headers:{"content-type":"image/png"}}))
+    const input=await get(`${BASE_URL}&tlang=zh-tw`)
+    expect(input.posterSrc).toBe("/clean.jpg")
+    expect(input.logoSrc).toContain("text-logo-auto:")
+  })
+
   it("Taiwan mode preserves the original title when returned by metadata", async () => {
     detailsTitle = "Three Kingdoms: The Beginning"
     posterList = [img("/clean.jpg", null)]

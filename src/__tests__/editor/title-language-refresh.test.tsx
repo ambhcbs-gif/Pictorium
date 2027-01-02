@@ -9,6 +9,7 @@ const image = (file_path: string, iso_639_1: string | null): TMDBImage =>
 const CLEAN = image("/clean.jpg", null)
 const POSTER_IT = image("/poster-it.jpg", "it")
 const POSTER_EN = image("/poster-en.jpg", "en")
+const POSTER_TW: TMDBImage = {...image("/poster-tw.jpg","zh"),iso_3166_1:"TW"}
 const LOGO_IT = image("/logo-it.png", "it")
 const LOGO_EN = image("/logo-en.png", "en")
 const LOGO_MINE = image("/logo-mine.png", "it")
@@ -20,13 +21,14 @@ interface Options {
   logo?: TMDBImage | null
   posterManual?: boolean
   posterShape?: PosterShape
+  targetLang?: string
 }
 
-function setup({ logoAutoSelected = true, poster = CLEAN, posters = [CLEAN], logo = LOGO_IT, posterManual = false, posterShape = "poster" }: Options = {}) {
+function setup({ logoAutoSelected = true, poster = CLEAN, posters = [CLEAN], logo = LOGO_IT, posterManual = false, posterShape = "poster", targetLang="en" }: Options = {}) {
   const setSelectedLogo = vi.fn()
   const setPreviewPoster = vi.fn()
   const data = { posters, logos: [LOGO_IT, LOGO_EN, LOGO_MINE], backdrops: [] }
-  const editorCtx = { defaultRegion: "IT", logoAutoSelected, posterShape, setLogoAutoSelected: vi.fn(), setGradientHeight: vi.fn(), setBlurFade: vi.fn() }
+  const editorCtx = { defaultRegion: "IT", defaultAutoWordmark:true, logoAutoSelected, posterShape, setLogoAutoSelected: vi.fn(), setGradientHeight: vi.fn(), setBlurFade: vi.fn() }
   let finish: () => void = () => {}
   const load = vi.fn(() => new Promise((resolve) => {
     finish = () => resolve({ data, details: { original_language: "en" }, signal: new AbortController().signal })
@@ -55,7 +57,7 @@ function setup({ logoAutoSelected = true, poster = CLEAN, posters = [CLEAN], log
   expect(load).not.toHaveBeenCalled()
   return {
     setSelectedLogo, setPreviewPoster, selectedLogoRef,
-    start: () => view.rerender({ titleLang: "en" }),
+    start: () => view.rerender({ titleLang: targetLang }),
     finish: async () => {
       await act(async () => finish())
       await waitFor(() => expect(deps.setLoadingImages).toHaveBeenLastCalledWith(false))
@@ -64,6 +66,17 @@ function setup({ logoAutoSelected = true, poster = CLEAN, posters = [CLEAN], log
 }
 
 describe("changing the title language with a title open", () => {
+  it("prefers Taiwan printed artwork when switching a clean auto poster to zh-TW", async () => {
+    const h = setup({posters:[CLEAN,POSTER_TW],targetLang:"zh-tw",logo:null})
+    h.start()
+    await h.finish()
+    expect(h.setPreviewPoster).toHaveBeenCalledWith(POSTER_TW)
+    const manual=setup({posters:[CLEAN,POSTER_TW],targetLang:"zh-tw",logo:null,posterManual:true})
+    manual.start()
+    await manual.finish()
+    expect(manual.setPreviewPoster).not.toHaveBeenCalled()
+  })
+
   it("moves an automatic logo to the new language", async () => {
     const h = setup()
     h.start()

@@ -9,8 +9,9 @@ import { isCustomPosterUrl } from "../utils"
 import { useAutoRootColors } from "../useAutoRootColors"
 import { buildPreviewUrl } from "../poster-url"
 import { pickDisplayGenres } from "../genre-select"
+import { hasCuratedTaiwanLogoEntry } from "../curated-taiwan-artwork-data"
 import { selectBestLogo } from "../logo-selection"
-import { isTaiwanTitleLang, resolveTitleLang, selectLandscapeBackdrop } from "../title-language"
+import { isTaiwanTitleLang, resolveTitleLang, selectLandscapeBackdrop, selectTaiwanPrintedFallback } from "../title-language"
 import type { useTrending } from "../useTrending"
 import type { useNavigation } from "../useNavigation"
 import { resolveAutoWordmark, sanitizeLogoText } from "../text-logo"
@@ -137,6 +138,11 @@ export function usePreviewUrl(editorCtx: PosterEditorCtx, {
       baseIsTextless: true,
     })
     : null
+  const titleLocale = resolveTitleLang(lang, editorCtx.defaultTitleLang)
+  const registeredLogo = !!navigation.selected && defaultAutoWordmark
+    && hasCuratedTaiwanLogoEntry(navigation.selected.media_type, navigation.selected.id)
+  const hasTaiwanPrinted = !!selectTaiwanPrintedFallback(navigation.posters, titleLocale,
+    !!selectBestLogo(navigation.logos, titleLocale, titleOrigLang) || registeredLogo || !!navigation.selectedLogo || !!sanitizeLogoText(logoText))
   const portraitBaseEligible = posterShape !== "landscape"
     && !!navigation.selected
     && !!navigation.previewPoster
@@ -151,7 +157,7 @@ export function usePreviewUrl(editorCtx: PosterEditorCtx, {
   // Provenienza: un tile di poster cliccato in griglia è una scelta esplicita
   // e vince sulla base decisa dal server; una scelta di backdrop fatta dopo
   // (picker) è altrettanto esplicita e riporta la base sul backdrop.
-  const previewBaseAuto = portraitBaseEligible && (!posterPicked || portraitBaseChoice !== null)
+  const previewBaseAuto = portraitBaseEligible && (!hasTaiwanPrinted || savedPortraitBase !== null || portraitBaseChoice !== null) && (!posterPicked || portraitBaseChoice !== null)
   // Picker visibile anche con un poster scelto: tornare alla base da backdrop
   // deve restare possibile (guardia: serve almeno un backdrop clean).
   const portraitBasePickable = portraitBaseEligible && backdrops.some((b) => b.iso_639_1 === null)
@@ -175,7 +181,9 @@ export function usePreviewUrl(editorCtx: PosterEditorCtx, {
   // solo `lauto=1` e il server lo deriva dal titolo (il save non eredita mai
   // un wordmark automatico). `true`/`false` stabile per le deps del callback.
   const landscapeBackdrop = posterShape === "landscape"
-    ? selectedBackdrop ?? selectLandscapeBackdrop(backdrops, resolveTitleLang(lang, editorCtx.defaultTitleLang), titleOrigLang, editorCtx.defaultDisableCleanBackdrops)
+    ? selectedBackdrop ?? selectTaiwanPrintedFallback(backdrops, titleLocale,
+      !!selectBestLogo(navigation.logos, titleLocale, titleOrigLang) || registeredLogo || !!navigation.selectedLogo || !!sanitizeLogoText(logoText))
+      ?? selectLandscapeBackdrop(backdrops, titleLocale, titleOrigLang, editorCtx.defaultDisableCleanBackdrops)
     : null
   const backdropHasPrintedTitle = !!landscapeBackdrop?.iso_639_1 && !isCustomPosterUrl(landscapeBackdrop.file_path)
   const hideAutoLogo = !!landscapeBackdrop?.iso_639_1 && editorCtx.logoAutoSelected

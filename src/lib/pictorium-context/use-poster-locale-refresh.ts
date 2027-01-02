@@ -3,7 +3,8 @@
 import { useEffect, useRef } from "react"
 import type { SearchResult, TMDBImage, Mapping, PosterShape } from "../types"
 import { type ImageLists } from "../utils"
-import { isTaiwanArtwork, isTaiwanTitleLang, taiwanTitleArtworkPool } from "../title-language"
+import { isTaiwanArtwork, isTaiwanTitleLang, selectTaiwanPrintedFallback, taiwanTitleArtworkPool } from "../title-language"
+import { hasCuratedTaiwanLogoEntry } from "../curated-taiwan-artwork-data"
 import { selectBestLogo } from "../logo-selection"
 import type { useNavigation } from "../useNavigation"
 import { adjustGradientForPosterChange } from "../gradient-presets"
@@ -61,7 +62,7 @@ export function usePosterLocaleRefresh(editorCtx: PosterEditorCtx, {
     setLoadingImages(true)
     // Automatic artwork follows the title language. Anything picked by hand,
     // even while this reload runs, differs from these and stays.
-    const autoPoster = !posterManual && (originalPostersChanged || (titleLangChanged && previewPosterRef.current?.iso_639_1))
+    const autoPoster = !posterManual && (originalPostersChanged || (titleLangChanged && (previewPosterRef.current?.iso_639_1 || isTaiwanTitleLang(titleLang))))
       ? previewPosterRef.current : null
     const autoLogoBefore = editorCtx.logoAutoSelected ? selectedLogoRef.current : null
     // M16: riusa loadCurrentItemData così al cambio lingua si ricaricano anche
@@ -102,7 +103,15 @@ export function usePosterLocaleRefresh(editorCtx: PosterEditorCtx, {
           const firstNonClean = defaultDisableCleanPosters
             ? autoPosters?.find((p: TMDBImage) => p.iso_639_1 !== null)
             : undefined
-          if (clean && !defaultDisableCleanPosters) {
+          const taiwanPrinted = editorCtx.posterShape !== "landscape" ? selectTaiwanPrintedFallback(
+            autoPosters ?? [], titleLang, !!selectBestLogo(data.logos ?? [], titleLang, details.original_language)
+              || (defaultAutoWordmark && hasCuratedTaiwanLogoEntry(item.media_type, item.id))
+              || (!!selectedLogoRef.current && selectedLogoRef.current !== autoLogoBefore) || !!editorCtx.logoText?.trim(),
+          ) : undefined
+          if (taiwanPrinted) {
+            navigation.setPreviewPoster(taiwanPrinted)
+            applyFor(taiwanPrinted)
+          } else if (clean && !defaultDisableCleanPosters) {
             const autoLogo = selectBestLogo(data.logos || [], titleLang, details.original_language)
             if (autoLogo) {
               navigation.setPreviewPoster({ file_path: clean.file_path, iso_639_1: null, vote_average: 0, width: 0, height: 0 })
