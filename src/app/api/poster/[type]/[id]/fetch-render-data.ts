@@ -274,7 +274,7 @@ export async function fetchRenderData(
             // Only Taiwan Chinese generated text inherits a reference. Explicit
             // image logos, non-Chinese titles and neutral samples never change.
             let matchedStyle = {}
-            if (isTaiwanTitleLang(titleLang) && /\p{Script=Han}/u.test(textLogo.text) && !neutralSample) {
+            if (artwork.textLogoAuto && isTaiwanTitleLang(titleLang) && /\p{Script=Han}/u.test(textLogo.text) && !neutralSample) {
               try {
                 const referenceSignal = AbortSignal.any([renderAbort.signal, AbortSignal.timeout(2500)])
                 let ref = artwork.textLogoReference

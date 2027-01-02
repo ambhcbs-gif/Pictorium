@@ -182,3 +182,9 @@ fronte di un invalidamento completo di `RENDER_VERSION` (tutte le cache poster).
 Noto Sans CJK TC Bold (SIL Open Font License 1.1), subset of the Debian Noto CJK package to cover UI labels and bundled genre badges. See licenses/NotoSansCJKTC.txt. The browser uses system CJK fonts for other text.
 
 The generated full Noto Sans CJK TC Bold title font uses the same OFL license, pinned to the official upstream commit and checked against its SHA-256 in scripts/ensure-taiwan-title-font.mjs. Only CJK text wordmarks load the full font; badges keep the small existing subset. No runtime network fetch is needed.
+
+Automatic Taiwan wordmarks optionally use pinned Noto Sans CJK TC Regular,
+Noto Serif CJK TC Regular (SIL OFL, see NotoSansCJKTC.txt), or jf open 粉圓 2.1
+(justfont; SIL OFL, see licenses/Huninn.txt). Each is downloaded and digest-
+verified at build time. Only the selected face and required glyph fallback
+are loaded for the generated title, not every poster badge.

@@ -79,10 +79,10 @@ export async function renderStandaloneLogo({mediaType,tmdbId,tmdbKey,mapping,sig
   if (!textLogo) return null
   const originalTitle=details?.original_title || details?.original_name
   const originalLanguage=details?.original_language
-  // For a Chinese generated title we borrow reference color/spacing only,
+  // For a Chinese generated title we borrow reference color, layout and lettering class,
   // never the foreign logo image. Only one bounded reference image fetch.
   let style: Parameters<typeof buildTextLogoBuffer>[2] = typed ? undefined : {trackingEm:AUTO_WORDMARK_TRACK_FACTOR}
-  if (/\p{Script=Han}/u.test(textLogo.text)) {
+  if (!typed && /\p{Script=Han}/u.test(textLogo.text)) {
     try {
       const refSignal=AbortSignal.any([signal,AbortSignal.timeout(2500)])
       if (originalLanguage && !["zh","en"].includes(originalLanguage) && !logos.some(l=>l.iso_639_1===originalLanguage)) {

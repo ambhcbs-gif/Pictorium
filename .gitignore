@@ -140,3 +140,7 @@ skills-lock.json
 
 # Pinned, verified at build time (full title font; small badge font is committed).
 /src/assets/fonts/NotoSansCJKTC-Title-Bold.otf
+
+/src/assets/fonts/NotoSansCJKTC-Title-Regular.otf
+/src/assets/fonts/NotoSerifCJKTC-Title-Regular.otf
+/src/assets/fonts/Huninn-Title-Regular.ttf

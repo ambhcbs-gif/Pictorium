@@ -54,6 +54,7 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     // `data/imdb-ratings.bin` esiste solo sui build Vercel (scripts/build-imdb-index.mjs).
     "/api/poster/**/*": ["src/assets/fonts/**/*", "data/imdb-ratings.bin"],
+    "/api/logo/**/*": ["src/assets/fonts/**/*"],
     "/api/thumbnail/**/*": ["data/imdb-ratings.bin"],
     "/api/tmdb/**/*": ["data/imdb-ratings.bin"],
     "/meta/**/*": ["data/imdb-ratings.bin"],

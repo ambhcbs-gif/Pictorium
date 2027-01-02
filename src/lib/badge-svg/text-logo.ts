@@ -33,8 +33,81 @@ export interface TextLogoStyle {
   readonly trackingEm?: number
   readonly ink?: string
   readonly widthScale?: number
+  readonly gradient?: readonly [string,string]
+  readonly fontClass?: "bold" | "regular" | "serif" | "rounded"
+  readonly lineWidths?: readonly number[]
+  readonly alignment?: "left" | "center" | "right"
+  readonly lineGapEm?: number
+  readonly skew?: number
 }
 
+
+const bounded = (value: number | undefined, lo: number, hi: number, fallback: number) =>
+  typeof value === "number" && Number.isFinite(value) ? Math.min(hi, Math.max(lo, value)) : fallback
+
+/** Split a known title, never translate or synthesize characters. The source
+ * row proportions guide the break; punctuation can move to the preceding row. */
+export function splitStyledTitle(text:string, widths:readonly number[]):string[] {
+  const chars=[...text.trim()]
+  const n=Math.min(3,widths.length,Math.max(1, Math.floor(chars.length/2)))
+  if(n<=1)return [text]
+  const weights=widths.slice(0,n).map(w=>bounded(w,.25,1,1))
+  const out:string[]=[]
+  let from=0
+  for(let i=0;i<n-1;i++){
+    const target=from+Math.round((chars.length-from)*weights[i]/weights.slice(i).reduce((a,b)=>a+b,0))
+    const min=from+1,max=chars.length-(n-i-1)
+    let best=Math.min(max,Math.max(min,target)),score=Infinity
+    for(let j=Math.max(min,target-2);j<=Math.min(max,target+2);j++){
+      if(/[，。！？、：；）】》」』,.!?:;)]/u.test(chars[j]??""))continue
+      if(/[（【《「『(]/u.test(chars[j-1]??""))continue
+      const boundary=/[\s，。！？、：；,.!?:;]/u.test(chars[j-1]??"") || /\s/u.test(chars[j]??"")
+      const candidate=Math.abs(j-target)-(boundary ? .65 : 0)
+      if(candidate<score){score=candidate;best=j}
+    }
+    out.push(chars.slice(from,best).join("").trim())
+    from=best
+  }
+  out.push(chars.slice(from).join("").trim())
+  return out.every(Boolean)?out:[text]
+}
+
+function buildMatchedCjkLogoSvg(text:string,style:TextLogoStyle):{svg:string;w:number;h:number}{
+  const fs=TEXT_LOGO_FS
+  const fontClass=style.fontClass==="serif"||style.fontClass==="rounded"||style.fontClass==="regular"?style.fontClass:"bold"
+  const family=fontClass==="serif"?"Noto Serif CJK TC, Noto Sans CJK TC":fontClass==="rounded"?"jf-openhuninn-2.1, Noto Sans CJK TC":"Noto Sans CJK TC"
+  const weight=fontClass==="bold"?900:400
+  const track=bounded(style.trackingEm,.015,.12,.05)*fs
+  const scale=bounded(style.widthScale,.72,1.25,1)
+  const skew=bounded(style.skew,-.28,.28,0)
+  const gap=bounded(style.lineGapEm,.06,.35,.13)*fs
+  const widths=style.lineWidths?.slice(0,3)??[1]
+  const lines=splitStyledTitle(text,widths)
+  const measure=(s:string)=>[...s].reduce((n,ch)=>n+(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Punctuation}]/u.test(ch)?fs:ch===" "?fs*.5:fs*.64),0)+Math.max(0,[...s].length-1)*track
+  const baseWidths=lines.map(measure)
+  const maxWidth=Math.max(...baseWidths)
+  const rowScales=baseWidths.map((actual,i)=>{
+    if(lines.length===1)return scale
+    const target=maxWidth*bounded(widths[i],.25,1,1)
+    return scale*bounded(target/actual,.86,1.14,1)
+  })
+  const rowWidths=baseWidths.map((v,i)=>v*rowScales[i])
+  const pad=TOP_SHADOW_PAD+7+Math.ceil(Math.abs(skew)*fs)
+  const w=Math.ceil(Math.max(...rowWidths)+pad*2)
+  const glyphH=fs*1.24
+  const h=Math.ceil(glyphH*lines.length+gap*(lines.length-1)+pad*2)
+  const ink=typeof style.ink==="string"&&/^#[0-9a-f]{6}$/i.test(style.ink)?style.ink.toLowerCase():TEXT_LOGO_INK
+  const gradient=style.gradient?.length===2&&style.gradient.every(v=>/^#[0-9a-f]{6}$/i.test(v))?style.gradient:undefined
+  const gradientDef=gradient?`<linearGradient id="title-ink" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="${gradient[0]}"/><stop offset="100%" stop-color="${gradient[1]}"/></linearGradient>`:""
+  const fill=gradient?"url(#title-ink)":ink
+  const els=lines.map((line,i)=>{
+    const cy=pad+glyphH/2+i*(glyphH+gap)
+    const cx=style.alignment==="left"?pad+rowWidths[i]/2:style.alignment==="right"?w-pad-rowWidths[i]/2:w/2
+    // Use an anchored affine transform: no synthetic outline, no clipping.
+    return `<text x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="${family}" font-size="${fs}" font-weight="${weight}" letter-spacing="${track}" fill="${fill}" transform="translate(${cx} ${cy}) matrix(${rowScales[i]} 0 ${-skew} 1 0 0)">${escSvg(line)}</text>`
+  }).join("")
+  return {w,h,svg:`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" data-title-cjk="1" data-title-font="${fontClass}"><defs>${TEXT_LOGO_SHADOW_FILTER}${gradientDef}</defs><g filter="url(#tls)">${els}</g></svg>`}
+}
 
 /**
  * SVG del logo testuale: canvas TRASPARENTE (nessuna placca, nessun bordo),
@@ -54,6 +127,7 @@ export function buildTextLogoSvg(
   const f = normalizeBadgeFont(font)
   const fs = TEXT_LOGO_FS
   const cjk = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(text)
+  if (cjk && style?.fontClass) return buildMatchedCjkLogoSvg(text,style)
   const family = cjk ? "Noto Sans CJK TC" : fontFamilyFor(text, f)
   const trackFactor = style?.trackingEm ?? TEXT_LOGO_TRACK_FACTOR
   const track = text.length > 1 ? trackFactor * fs * (text.length - 1) : 0

@@ -280,6 +280,14 @@ For a metadata provider supporting a custom **Logo URL pattern**, use
 where the provider supports fallback placeholders (BingeCat). Alternatively use
 `https://YOUR-INSTANCE/api/logo/{type}/{imdb_id}`. The endpoint accepts movie/series
 and IMDb or TMDB IDs; returns a standalone transparent PNG, never a poster.
+When no verified Taiwan title artwork is available, the automatic Taiwan
+wordmark uses the verified Taiwan title text and analyzes an original-language
+(or English) reference image for dominant ink, a smooth vertical gradient,
+stroke class, row count and proportions, alignment, spacing and moderate slant.
+It renders with bundled, pinned traditional Chinese fonts (Noto Sans/Serif TC
+or Huninn), not an image-generation API. Font identification is approximate;
+it never invents the localized title, and verified Taiwan artwork and explicit
+manual overrides retain priority. No additional key or endpoint is required.
 It respects saved manual logo choices and explicit no-logo, prefers artwork
 tagged Taiwan, otherwise renders the Taiwan title (original title if unavailable)
 with a subtle shadow, no outline, and original-logo color/proportion reference

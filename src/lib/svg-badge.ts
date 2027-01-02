@@ -86,6 +86,7 @@ function fontSubsetFor(svgStr: string): FontSubset {
     symbols: mayNeedSymbolFallback(text),
     tc: /\p{Script=Han}/u.test(text),
     tcTitle: svgStr.includes('data-title-cjk="1"'),
+    tcTitleStyle: svgStr.includes('data-title-font="serif"') ? "serif" : svgStr.includes('data-title-font="rounded"') ? "rounded" : svgStr.includes('data-title-font="regular"') ? "regular" : undefined,
   }
 }
 
@@ -290,7 +291,7 @@ const textLogoBufferCache = new Map<string, Buffer>()
 function textLogoCacheKey(text: string, font: BadgeFont, style?: TextLogoStyle): string {
   // `trackingEm` esplicito e default producono stringhe SVG diverse (toFixed
   // solo quando esplicito): restano chiavi distinte per non mischiare buffer.
-  return `${text}\u0000${normalizeBadgeFont(font)}\u0000${style?.trackingEm != null ? `t${style.trackingEm}` : "d"}\u0000${style?.ink ?? ""}\u0000${style?.widthScale ?? ""}`
+  return `${text}\u0000${normalizeBadgeFont(font)}\u0000${style?.trackingEm != null ? `t${style.trackingEm}` : "d"}\u0000${style?.ink ?? ""}\u0000${style?.widthScale ?? ""}\u0000${JSON.stringify(style ?? {})}`
 }
 
 /**
@@ -308,8 +309,9 @@ export async function buildTextLogoBuffer(
   const key = textLogoCacheKey(text, font, style)
   const cached = textLogoBufferCache.get(key)
   if (cached) return cached
-  const { svg } = buildTextLogoSvg(text, font, style)
-  const buf = await renderSVG(svg, TEXT_LOGO_RENDER_WIDTH)
+  const { svg, w, h } = buildTextLogoSvg(text, font, style)
+  const renderWidth = style?.fontClass ? Math.max(1, Math.min(TEXT_LOGO_RENDER_WIDTH, Math.floor(640 * w / h))) : TEXT_LOGO_RENDER_WIDTH
+  const buf = await renderSVG(svg, renderWidth)
   if (textLogoBufferCache.size >= TEXT_LOGO_CACHE_MAX_ENTRIES) {
     const first = textLogoBufferCache.keys().next().value
     if (first) textLogoBufferCache.delete(first)

@@ -26,6 +26,9 @@ export const FONT_INTER_BOLD = fontPath("Inter-Bold.ttf")
 export const FONT_INTER_BLACK = fontPath("Inter-Black.ttf")
 export const FONT_TC_BOLD = fontPath("NotoSansCJKTC-UI-Bold.otf")
 export const FONT_TC_TITLE_BOLD = fontPath("NotoSansCJKTC-Title-Bold.otf")
+export const FONT_TC_TITLE_REGULAR = fontPath("NotoSansCJKTC-Title-Regular.otf")
+export const FONT_TC_TITLE_SERIF = fontPath("NotoSerifCJKTC-Title-Regular.otf")
+export const FONT_TC_TITLE_ROUNDED = fontPath("Huninn-Title-Regular.ttf")
 export const FONT_SYMBOLS = fontPath("NotoSansSymbols2-Regular.ttf")
 export const FONT_RUBIK_REGULAR = fontPath("Rubik-Regular.ttf")
 export const FONT_RUBIK_BOLD = fontPath("Rubik-Bold.ttf")
@@ -64,12 +67,18 @@ export interface FontSubset {
   readonly symbols?: boolean
   readonly tc?: boolean
   readonly tcTitle?: boolean
+  readonly tcTitleStyle?: "regular" | "serif" | "rounded"
 }
 
 export function fontFilesFor(subset: FontSubset = {}): string[] {
   const files: string[] = [...FONT_GROUP_INTER]
   if (subset.symbols) files.push(FONT_SYMBOLS)
-  if (subset.tcTitle) files.push(FONT_TC_TITLE_BOLD)
+  if (subset.tcTitle) {
+    if (subset.tcTitleStyle === "regular") files.push(FONT_TC_TITLE_REGULAR)
+    else if (subset.tcTitleStyle === "serif") files.push(FONT_TC_TITLE_SERIF, FONT_TC_TITLE_REGULAR)
+    else if (subset.tcTitleStyle === "rounded") files.push(FONT_TC_TITLE_ROUNDED, FONT_TC_TITLE_REGULAR)
+    else files.push(FONT_TC_TITLE_BOLD)
+  }
   else if (subset.tc) files.push(FONT_TC_BOLD)
   if (subset.rubik) files.push(...FONT_GROUP_RUBIK)
   if (subset.barlow) files.push(...FONT_GROUP_BARLOW)
