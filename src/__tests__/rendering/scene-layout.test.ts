@@ -134,6 +134,19 @@ describe("scene details", () => {
     expect(Math.min(...await masthead(plate))).toBeGreaterThan(200)
   })
 
+  it("preserves the source hue of palette-matched text on comic paper", async () => {
+    for (const color of ["#b42035", "#e6c15a"]) {
+      const titleLogo = await sharp({create:{width:200,height:70,channels:4,background:color}}).png().toBuffer()
+      const scene = await renderScenePixels(input({layout:"albo",titleLogo,titleLogoSrc:`text-logo:inter:Test:style={"ink":"${color}"}`}))
+      const box=scene.parts.logo!
+      const i=(Math.floor(box.top+box.h/2)*scene.info.width+Math.floor(box.left+box.w/2))*scene.info.channels
+      const [r,g,b]=scene.data.subarray(i,i+3)
+      expect(r).toBeGreaterThan(g)
+      expect(r).toBeGreaterThan(b+20)
+      if(color==="#b42035") expect([r,g,b]).toEqual([180,32,53])
+    }
+  })
+
   it("draws the torn sheet as light paper whatever the poster colour", async () => {
     for (const artwork of [portrait, await solid(500, 750, "#101010")]) {
       const px = await sharp(await renderSceneLayout(input({ layout: "strappo", artwork, titleLogo: null }))).extract({ left: 494, top: 744, width: 1, height: 1 }).raw().toBuffer()

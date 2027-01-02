@@ -31,6 +31,8 @@ export const TEXT_LOGO_TRACK_FACTOR = 0.02
 export interface TextLogoStyle {
   /** Tracking in em applicato ai glifi (default `TEXT_LOGO_TRACK_FACTOR`). */
   readonly trackingEm?: number
+  readonly ink?: string
+  readonly widthScale?: number
 }
 
 
@@ -57,6 +59,8 @@ export function buildTextLogoSvg(
   const track = text.length > 1 ? trackFactor * fs * (text.length - 1) : 0
   // The CJK family is full-width, even when the chosen Latin font is condensed.
   // Reserve a full em per visible glyph so the centered title cannot clip.
+  const widthScale = typeof style?.widthScale === "number" && Number.isFinite(style.widthScale) ? Math.max(0.82, Math.min(1.15, style.widthScale)) : 1
+  const ink = typeof style?.ink === "string" && /^#[0-9a-f]{6}$/i.test(style.ink) ? style.ink.toLowerCase() : TEXT_LOGO_INK
   const textW = Math.round((cjk ? [...text].reduce((n, ch) => n + (ch === " " ? 0.5 : 1), 0) * fs : estimateTextWidth(text, fs, f)) + track)
   // Altezza ottica del run (ascendenti + discendenti) senza il leading del
   // font: il wordmark resta compatto e la scala auto per aspect del logo
@@ -65,7 +69,7 @@ export function buildTextLogoSvg(
   // Preserve the old viewport dimensions (including the former 7px halo)
   // so the text placement and scale do not jump when the outline is removed.
   const pad = TOP_SHADOW_PAD + 7
-  const w = Math.ceil(textW + pad * 2)
+  const w = Math.ceil(textW * widthScale + pad * 2)
   const h = Math.ceil(glyphH + pad * 2)
   const cx = w / 2
   const cy = h / 2
@@ -75,7 +79,7 @@ export function buildTextLogoSvg(
   const letterSpacing = style?.trackingEm != null ? Number((trackFactor * fs).toFixed(3)) : trackFactor * fs
   const textAttrs = `x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" font-family="${family}" font-weight="${TEXT_LOGO_FONT_WEIGHT}" font-size="${fs}" letter-spacing="${letterSpacing}"`
   // One ink pass; the faint shadow is not a stroke around the glyphs.
-  const inkEl = `<text ${textAttrs} fill="${TEXT_LOGO_INK}">${escSvg(text)}</text>`
+  const inkEl = `<text ${textAttrs} fill="${ink}"${widthScale !== 1 ? ` transform="translate(${cx} 0) scale(${widthScale} 1) translate(${-cx} 0)"` : ""}>${escSvg(text)}</text>`
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"${cjk ? ' data-title-cjk="1"' : ""}><defs>${TEXT_LOGO_SHADOW_FILTER}</defs><g filter="url(#tls)">${inkEl}</g></svg>`
   return { svg, w, h }
 }

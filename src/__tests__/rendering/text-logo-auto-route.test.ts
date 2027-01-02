@@ -282,10 +282,22 @@ describe("auto wordmark — clean poster base", () => {
     detailsTitle = "三國演義：群雄割據"
     posterList = [img("/clean.jpg", null)]
     logoList = [img("/logo-en.png", "en"), img("/logo-cn.png", "zh")]
+    serverDefaults = { ...serverDefaults, logoShadow: true }
+    const redLogo = await sharp({ create: { width: 150, height: 60, channels: 4, background: "#b42035" } }).png().toBuffer()
+    const defaultFetch = vi.mocked(globalThis.fetch).getMockImplementation()!
+    vi.mocked(globalThis.fetch).mockImplementation(async (url, init) => String(url).includes("/logo-en.png")
+      ? new Response(new Uint8Array(redLogo), { status: 200, headers: { "content-type": "image/png", "content-length": String(redLogo.length) } })
+      : defaultFetch(url, init))
     const input = await get(`${BASE_URL}&tlang=zh-tw`)
-    expect(input.logoSrc).toBe(`text-logo-auto:${AUTO_WORDMARK_FONT}:三國演義：群雄割據`)
+    expect(input.logoSrc).toContain(`text-logo-auto:${AUTO_WORDMARK_FONT}:三國演義：群雄割據:style=`)
+    expect(input.logoSrc).toContain('"ink":"#b42035"')
     expect(input.logoFetch).toBeInstanceOf(Buffer)
-  })
+    // Generated Chinese text, not the source bitmap; the fill is sampled.
+    expect(input.logoFetch!.equals(redLogo)).toBe(false)
+    const pixels = await sharp(input.logoFetch!).ensureAlpha().raw().toBuffer()
+    expect(pixels.some((v,i) => i%4===0 && Math.abs(v-180)<=6 && Math.abs(pixels[i+1]-32)<=6 && Math.abs(pixels[i+2]-53)<=6 && pixels[i+3]>230)).toBe(true)
+    expect(input.logoShadow).toBe(false)
+  }, 20_000)
 
   it("Taiwan mode preserves the original title when returned by metadata", async () => {
     detailsTitle = "Three Kingdoms: The Beginning"

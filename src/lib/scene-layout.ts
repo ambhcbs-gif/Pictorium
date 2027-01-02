@@ -1,5 +1,6 @@
 import sharp, { type OverlayOptions, type Raw, type Sharp } from "sharp"
 import type { BadgeGeometryBox, BadgeGeometryFamily } from "./badge-layout"
+import { contrastRatio, relativeLuminance } from "./accent-color"
 import { escSvg, estimateTextWidth, fontFamilyFor } from "./badge-svg/core"
 import type { FreshMetaRow } from "./fresh-layout"
 import { qualityMarkAspect, qualityMarkIconPath, qualityMarkLabel, qualityMarkMode } from "./quality-badge-pack"
@@ -668,9 +669,23 @@ function inkForOrange(data: Buffer): void {
 type Ground = "dark" | "paper" | "orange"
 
 /** Trimmed title logo, readable on the ground of the scene: near-black ink turns white on dark, light ink turns dark on paper. */
-async function prepareTitleLogo(png: Buffer | null, src: string | null | undefined, ground: Ground): Promise<Buffer | null> {
+/** For palette-matched generated text only, preserve its hue and darken only
+ * as much as the scene's paper requires. Do not recolour official artwork. */
+function inkForReferencePaper(data: Buffer, ground: string): void {
+  let r=0, g=0, b=0, n=0
+  for (let i=0;i<data.length;i+=4) if (data[i+3]>=230) { r+=data[i]; g+=data[i+1]; b+=data[i+2]; n++ }
+  if (!n) return
+  const bg=relativeLuminance(...([1,3,5].map(i=>parseInt(ground.slice(i,i+2),16)) as [number,number,number]))
+  let factor=1
+  while (factor>0 && contrastRatio(relativeLuminance(r/n*factor,g/n*factor,b/n*factor),bg)<3) factor=Math.max(0,factor-0.04)
+  if (factor===1) return
+  for (let i=0;i<data.length;i+=4) for (let c=0;c<3;c++) data[i+c]=Math.round(data[i+c]*factor)
+}
+
+async function prepareTitleLogo(png: Buffer | null, src: string | null | undefined, ground: Ground, paperColor = "#f5eedf"): Promise<Buffer | null> {
   if (!png) return null
-  const key = src ? `scene-logo:${ground === "dark" ? "" : `${ground}:`}${src}` : null
+  const referenceMatched = src?.startsWith("text-logo") && src.includes(":style=")
+  const key = src ? `scene-logo:${ground === "dark" ? "" : `${ground}:`}${referenceMatched && ground === "paper" ? `${paperColor}:` : ""}${src}` : null
   const cached = key ? cacheGet<Buffer>(key) : null
   if (cached) return cached
   try {
@@ -692,7 +707,8 @@ async function prepareTitleLogo(png: Buffer | null, src: string | null | undefin
       bottom = Math.floor(p / w)
     }
     if (right < 0) return null
-    if (ground === "paper") inkForPaper(data, w, h)
+    if (ground === "paper" && referenceMatched) inkForReferencePaper(data, paperColor)
+    else if (ground === "paper") inkForPaper(data, w, h)
     else if (lum / alpha < 45) for (let i = 0; i < data.length; i += 4) data[i] = data[i + 1] = data[i + 2] = 255
     else if (ground === "orange") inkForOrange(data)
     const out = await sharp(data, { raw: { width: w, height: h, channels: 4 } }).extract({ left, top, width: right - left + 1, height: bottom - top + 1 }).png({ compressionLevel: 1 }).toBuffer()
@@ -1334,7 +1350,7 @@ export async function renderSceneLayout(input: SceneInput): Promise<RawImage & {
   const [data, palette, logo] = await Promise.all([
     sceneData(input, paper),
     scenePalette(input.artwork, input.accent),
-    prepareTitleLogo(input.titleLogo, input.titleLogoSrc, paper ? "paper" : input.layout === "halloween" ? "orange" : "dark"),
+    prepareTitleLogo(input.titleLogo, input.titleLogoSrc, paper ? "paper" : input.layout === "halloween" ? "orange" : "dark", input.layout === "albo" ? COMIC_YELLOW : undefined),
   ])
   await SCENES[input.layout](stage, data, palette, logo)
   const scene = await stage.flatten()

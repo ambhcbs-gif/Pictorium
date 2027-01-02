@@ -585,7 +585,7 @@ async function servePoster(req: NextRequest, params: Promise<RouteParams>, serve
       ...pendingRating
     } = await fetchRenderData({
       req, hardenedParams, mediaType, tmdbId, mapping, earlyEffMapping, sd, earlyEffSd, configOverride,
-      configToken, posterRegion, sessionLang, canonicalQuality, isLandscape,
+      configToken, posterRegion, sessionLang, titleLang, canonicalQuality, isLandscape,
       earlyLandscape, queryPoster, queryBackdrop, showBadges, rankingBadges, sepDisplay, showVoteCounts,
       customRatingConfig, reqRatingSources, effTmdbKey, effMdblistKey, effSimklKey, effOmdbKey, preTrendRank,
       preAnimeRank, renderAbort, neutralSample,
@@ -964,8 +964,8 @@ async function servePoster(req: NextRequest, params: Promise<RouteParams>, serve
       // path, quindi firma testo+font (stessi byte → stessa entry).
       logoSrc: artwork.textLogo
         ? (artwork.textLogoAuto
-          ? `text-logo-auto:${artwork.textLogo.font}:${artwork.textLogo.text}`
-          : `text-logo:${artwork.textLogo.font}:${artwork.textLogo.text}`)
+          ? `text-logo-auto:${artwork.textLogo.font}:${artwork.textLogo.text}${artwork.textLogoStyleKey ? `:style=${artwork.textLogoStyleKey}` : ""}`
+          : `text-logo:${artwork.textLogo.font}:${artwork.textLogo.text}${artwork.textLogoStyleKey ? `:style=${artwork.textLogoStyleKey}` : ""}`)
         : artwork.logoPath,
       backdropSrc: isLandscape ? null : artwork.backdropPath,
       // C3: render sempre canonico (jpeg storico, webp con

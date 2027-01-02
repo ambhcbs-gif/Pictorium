@@ -290,7 +290,7 @@ const textLogoBufferCache = new Map<string, Buffer>()
 function textLogoCacheKey(text: string, font: BadgeFont, style?: TextLogoStyle): string {
   // `trackingEm` esplicito e default producono stringhe SVG diverse (toFixed
   // solo quando esplicito): restano chiavi distinte per non mischiare buffer.
-  return `${text}\u0000${normalizeBadgeFont(font)}\u0000${style?.trackingEm != null ? `t${style.trackingEm}` : "d"}`
+  return `${text}\u0000${normalizeBadgeFont(font)}\u0000${style?.trackingEm != null ? `t${style.trackingEm}` : "d"}\u0000${style?.ink ?? ""}\u0000${style?.widthScale ?? ""}`
 }
 
 /**

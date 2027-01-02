@@ -9,6 +9,8 @@ import type { Mapping } from "@/lib/types"
 import type { RegionDef } from "@/lib/regions"
 import type { ServerDefaults } from "@/lib/server-defaults"
 import type { CustomRatingConfig } from "@/lib/custom-rating"
+import { isTaiwanTitleLang } from "@/lib/title-language"
+import { analyzeTitleLogoReference, selectTitleLogoReference } from "@/lib/title-logo-reference"
 import { AUTO_WORDMARK_TRACK_FACTOR } from "@/lib/text-logo"
 import { type WikidataResult, fetchTitleFacts } from "@/lib/awards"
 import { buildTextLogoBuffer } from "@/lib/svg-badge"
@@ -18,7 +20,7 @@ import { detectPreDigital, shouldDetectPreDigital } from "@/lib/pre-digital-dete
 import { fetchAggregatedRating, isMdbTmdbIdentityUsable } from "@/lib/ratings"
 import { fetchImg, fetchLogoImg, imgSrc } from "@/lib/poster-render-helpers"
 import { fetchPosterBaseWithCustom, fetchValidatedCustomImage, resolveEffectiveCustomUrl, safeTmdbImgSrc } from "@/lib/custom-poster-base"
-import { getContentRatings, getExternalIds, getKeywords, getReleaseDates } from "@/lib/tmdb"
+import { getContentRatings, getDetails, getImages, getExternalIds, getKeywords, getReleaseDates } from "@/lib/tmdb"
 import { getTMDBSessionCache } from "@/lib/tmdb-session-cache"
 import { isCustomPosterUrl } from "@/lib/utils"
 import { isImdbTop100 } from "@/lib/imdb-top250"
@@ -44,6 +46,7 @@ export interface RenderFetchContext {
   readonly configToken: string | null
   readonly posterRegion: RegionDef
   readonly sessionLang: string
+  readonly titleLang: string
   readonly canonicalQuality: string | null
   readonly isLandscape: boolean
   readonly earlyLandscape: boolean
@@ -82,7 +85,7 @@ export async function fetchRenderData(
 ) {
   const {
     req, hardenedParams, mediaType, tmdbId, mapping, earlyEffMapping, sd, earlyEffSd,
-    configOverride, configToken, posterRegion, sessionLang,
+    configOverride, configToken, posterRegion, sessionLang, titleLang,
     canonicalQuality, isLandscape, earlyLandscape, queryPoster, queryBackdrop, showBadges,
     rankingBadges, sepDisplay, showVoteCounts, customRatingConfig, reqRatingSources, effTmdbKey, effMdblistKey,
     effSimklKey, effOmdbKey, preTrendRank, preAnimeRank, renderAbort, neutralSample,
@@ -265,11 +268,33 @@ export async function fetchRenderData(
         // velatura e scala di un logo TMDB. Un errore = composizione senza
         // logo (mai 500), come per il logo custom.
         : artwork.textLogo
-          ? buildTextLogoBuffer(
-            artwork.textLogo.text,
-            artwork.textLogo.font,
-            artwork.textLogoAuto ? { trackingEm: AUTO_WORDMARK_TRACK_FACTOR } : undefined,
-          ).catch(() => null)
+          ? (async () => {
+            const textLogo = artwork.textLogo!
+            const baseStyle = artwork.textLogoAuto ? { trackingEm: AUTO_WORDMARK_TRACK_FACTOR } : {}
+            // Only Taiwan Chinese generated text inherits a reference. Explicit
+            // image logos, non-Chinese titles and neutral samples never change.
+            let matchedStyle = {}
+            if (isTaiwanTitleLang(titleLang) && /\p{Script=Han}/u.test(textLogo.text) && !neutralSample) {
+              try {
+                const referenceSignal = AbortSignal.any([renderAbort.signal, AbortSignal.timeout(2500)])
+                let ref = artwork.textLogoReference
+                if (ref === undefined && effTmdbKey) {
+                  const cached = getTMDBSessionCache(mediaType, tmdbId, sessionLang)
+                  const details = cached?.details ?? await getDetails(mediaType, tmdbId, sessionLang, effTmdbKey, referenceSignal, 2500)
+                  const images = cached?.images?.logos.some(l => l.iso_639_1 === details.original_language)
+                    ? cached.images
+                    : await getImages(mediaType, tmdbId, [details.original_language, "en"].filter(Boolean).join(","), effTmdbKey, referenceSignal, 2500)
+                  ref = selectTitleLogoReference(images.logos, details.original_language, details.original_title || details.original_name)
+                }
+                if (ref) {
+                  matchedStyle = await analyzeTitleLogoReference(await fetchLogoImg(ref.path, referenceSignal), ref.originalTitle) ?? {}
+                }
+              } catch { /* Best effort: keep the normal wordmark on missing/unavailable reference. */ }
+            }
+            const style = { ...baseStyle, ...matchedStyle }
+            if (Object.keys(matchedStyle).length) artwork.textLogoStyleKey = JSON.stringify(style)
+            return buildTextLogoBuffer(textLogo.text, textLogo.font, Object.keys(style).length ? style : undefined)
+          })().catch(() => null)
           // Custom logo from an external URL: same safe pipeline as the custom
           // base (allowlist + SSRF + raster-only, no SVG); a definitive
           // failure resolves to null + logo-less composition, never 500. A

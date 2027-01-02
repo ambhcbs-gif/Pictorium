@@ -82,6 +82,8 @@ export interface PosterArtwork {
    * image-level: il testo automatico NON viene mai persistito come logoText.
    */
   textLogoAuto: boolean
+  textLogoReference?: import("@/lib/title-logo-reference").TitleLogoReference | null
+  textLogoStyleKey?: string
 }
 
 /**

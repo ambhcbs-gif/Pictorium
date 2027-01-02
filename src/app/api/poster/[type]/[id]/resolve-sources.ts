@@ -18,6 +18,7 @@ import { fetchValidatedCustomImage } from "@/lib/custom-poster-base"
 import { isCustomPosterUrl } from "@/lib/utils"
 import { selectBestLogo, logoBestLogoFallbackReason } from "@/lib/logo-selection"
 import { resolveAutoWordmark, resolveTextLogo } from "@/lib/text-logo"
+import { selectTitleLogoReference } from "@/lib/title-logo-reference"
 import { isTaiwanTitleLang, posterImageLanguages, selectLandscapeBackdrop, taiwanTitleArtworkPool } from "@/lib/title-language"
 import { combineAbortSignals } from "@/lib/abort-signal"
 import { cachedImageBytes } from "@/lib/image-bytes-cache"
@@ -440,6 +441,7 @@ export async function resolveAutoSources(
     }
     // The full logo list remains available for explicit, manual overrides.
     const allLogos: TMDBImage[] = images.logos
+    if (isTaiwanTitleLang(titleLang)) artwork.textLogoReference = selectTitleLogoReference(allLogos, details.original_language, details.original_title || details.original_name)
     const allBackdrops = images.backdrops ?? []
     if (isTaiwanTitleLang(titleLang)) {
       images = {
