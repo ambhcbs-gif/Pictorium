@@ -28,7 +28,7 @@ export const TEXT_LOGO_DEFAULT_FONT: BadgeFont = "inter"
  * logo testuale, testo derivato dal titolo. Font scelto dentro il bundle:
  * Barlow Condensed Black è il condensed grotesque del set badge, la scelta
  * "poster moderno" senza aggiungere font o dipendenze (uppercase + tracking
- * leggero, alone scuro e ombra condivisa: vedi `AUTO_WORDMARK_TRACK_FACTOR`).
+ * leggero e ombra delicata senza contorno: vedi `AUTO_WORDMARK_TRACK_FACTOR`).
  * Maiuscole e troncamento stanno qui (modulo puro) perché il testo derivato
  * deve essere identico su client e server: stessa funzione, stesso render.
  */

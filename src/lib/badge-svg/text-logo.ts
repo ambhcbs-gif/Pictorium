@@ -1,6 +1,6 @@
 import type { BadgeFont } from "../badge-styles"
 import { escSvg, estimateTextWidth, fontFamilyFor, normalizeBadgeFont } from "./core"
-import { TEXT_LOGO_HALO, TOP_SHADOW_FILTER, TOP_SHADOW_PAD } from "./primitives"
+import { TOP_SHADOW_PAD } from "./primitives"
 
 /** Corpo base del logo testuale (griglia interna; resvg scala il run). */
 export const TEXT_LOGO_FS = 100
@@ -17,7 +17,8 @@ export const TEXT_LOGO_FONT_WEIGHT = 900
 export const TEXT_LOGO_INK = "#ffffff"
 
 
-export const TEXT_LOGO_HALO_FACTOR = 0.07
+// Gentle ink shadow only: no outline, no halo, no background plate.
+const TEXT_LOGO_SHADOW_FILTER = `<filter id="tls" x="-20%" y="-40%" width="140%" height="180%"><feDropShadow dx="0" dy="1.5" stdDeviation="1.8" flood-color="#000000" flood-opacity="0.20"/></filter>`
 
 
 /** Tracking del wordmark manuale (0.02em). */
@@ -35,7 +36,7 @@ export interface TextLogoStyle {
 
 /**
  * SVG del logo testuale: canvas TRASPARENTE (nessuna placca, nessun bordo),
- * una sola riga di testo con l'alone scuro e l'ombra condivisa `tds`
+ * una sola riga di testo con una leggera ombra senza contorno
  * (leggibilità su artwork chiaro/scuro), font risolto da `fontFamilyFor`
  * (Barlow Condensed / Oswald / Inter + fallback Rubik) e testo passato da
  * `escSvg` (nessuna iniezione SVG possibile: il testo è input utente).
@@ -57,14 +58,15 @@ export function buildTextLogoSvg(
   // The CJK family is full-width, even when the chosen Latin font is condensed.
   // Reserve a full em per visible glyph so the centered title cannot clip.
   const textW = Math.round((cjk ? [...text].reduce((n, ch) => n + (ch === " " ? 0.5 : 1), 0) * fs : estimateTextWidth(text, fs, f)) + track)
-  const halo = Math.max(2, Math.round(fs * TEXT_LOGO_HALO_FACTOR))
   // Altezza ottica del run (ascendenti + discendenti) senza il leading del
   // font: il wordmark resta compatto e la scala auto per aspect del logo
   // (logoDefaultScaleFromAspect) lo porta alla larghezza del titolo.
   const glyphH = Math.round(fs * 1.24)
-  const pad = TOP_SHADOW_PAD
-  const w = Math.ceil(textW + halo * 2 + pad * 2)
-  const h = Math.ceil(glyphH + halo * 2 + pad * 2)
+  // Preserve the old viewport dimensions (including the former 7px halo)
+  // so the text placement and scale do not jump when the outline is removed.
+  const pad = TOP_SHADOW_PAD + 7
+  const w = Math.ceil(textW + pad * 2)
+  const h = Math.ceil(glyphH + pad * 2)
   const cx = w / 2
   const cy = h / 2
   // toFixed solo quando lo stile esplicito lo richiede: 0.05 * 100 non è
@@ -72,10 +74,8 @@ export function buildTextLogoSvg(
   // stringhe SVG leggermente diverse. Il default manuale resta byte-identico.
   const letterSpacing = style?.trackingEm != null ? Number((trackFactor * fs).toFixed(3)) : trackFactor * fs
   const textAttrs = `x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" font-family="${family}" font-weight="${TEXT_LOGO_FONT_WEIGHT}" font-size="${fs}" letter-spacing="${letterSpacing}"`
-  // Due passate: alone scuro (solo stroke) sotto, inchiostro sopra. Il
-  // `paint-order` non serve e il testo resta una sola stringa escapata.
-  const haloEl = `<text ${textAttrs} fill="none" stroke="${TEXT_LOGO_HALO}" stroke-width="${halo * 2}" stroke-linejoin="round">${escSvg(text)}</text>`
+  // One ink pass; the faint shadow is not a stroke around the glyphs.
   const inkEl = `<text ${textAttrs} fill="${TEXT_LOGO_INK}">${escSvg(text)}</text>`
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"${cjk ? ' data-title-cjk="1"' : ""}><defs>${TOP_SHADOW_FILTER}</defs><g filter="url(#tds)">${haloEl}${inkEl}</g></svg>`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"${cjk ? ' data-title-cjk="1"' : ""}><defs>${TEXT_LOGO_SHADOW_FILTER}</defs><g filter="url(#tls)">${inkEl}</g></svg>`
   return { svg, w, h }
 }

@@ -115,20 +115,20 @@ describe("auto wordmark gating and precedence", () => {
 })
 
 describe("auto wordmark render style", () => {
-  it("uses the bundled condensed font with light tracking, halo and shared shadow", () => {
+  it("uses the bundled condensed font with light tracking and subtle shadow", () => {
     const auto = buildTextLogoSvg("DUNE", AUTO_WORDMARK_FONT, { trackingEm: AUTO_WORDMARK_TRACK_FACTOR })
     expect(auto.svg).toContain('font-family="Barlow Condensed"')
     expect(auto.svg).toContain("font-weight=\"900\"")
     expect(auto.svg).toContain(`letter-spacing="${AUTO_WORDMARK_TRACK_FACTOR * 100}"`)
-    expect(auto.svg).toContain('filter="url(#tds)"')
-    // Dark halo stroke under the white ink (readability on light artwork).
-    expect(auto.svg).toContain('fill="none" stroke="rgba(0,0,0,0.55)"')
+    expect(auto.svg).toContain('filter="url(#tls)"')
+    expect(auto.svg).toContain('flood-opacity="0.20"')
+    expect(auto.svg).not.toContain('stroke=')
     expect(auto.svg).toContain('fill="#ffffff"')
     // Transparent canvas: it composites like a TMDB logo, no plate.
     expect(auto.svg).not.toContain("<rect")
   })
 
-  it("leaves the manual wordmark recipe untouched (default tracking)", () => {
+  it("preserves manual wordmark font and tracking", () => {
     const manual = buildTextLogoSvg("Dune", "inter")
     expect(manual.svg).toContain('font-family="Inter"')
     expect(manual.svg).toContain(`letter-spacing="${TEXT_LOGO_TRACK_FACTOR * 100}"`)

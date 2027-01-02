@@ -880,7 +880,9 @@ async function servePoster(req: NextRequest, params: Promise<RouteParams>, serve
       // second line of defence.
       posterBuf, logoFetch, backdropFetch: null,
       backdropScale: artwork.backdropScale, backdropOffsetX: artwork.backdropOffsetX, backdropOffsetY: artwork.backdropOffsetY,
-      blurEnabled, logoShadow, blurHeight: effBlurHeight, blurIntensity, blurFade: effBlurFade, blurDarkness, tintStrength, topShade, topShadeHeight,
+      // Text wordmarks already have a restrained shadow; never stack the
+      // stronger image-logo shadow on them. Image logos retain their setting.
+      blurEnabled, logoShadow: logoShadow && !artwork.textLogo, blurHeight: effBlurHeight, blurIntensity, blurFade: effBlurFade, blurDarkness, tintStrength, topShade, topShadeHeight,
       badgesEnabled, rankingEnabled, genreName: titleMeta.genreName, voteAverage: titleMeta.voteAverage, voteCount, badgeStyle,
       rankingBadgeStyle, extraBadgeStyle, badgeFont, uppercaseBottom, genreSeparator, genreStarTone, uppercaseTop, sepColor, badgeGenre: effectiveBadgeGenre, badgeYear: effectiveBadgeYear, badgeRating: effectiveBadgeRating, badgeQuality, genreShort, genreName2: secondGenre ? (titleMeta.genreName2 ?? null) : null,
       qualityBadgeStyle,

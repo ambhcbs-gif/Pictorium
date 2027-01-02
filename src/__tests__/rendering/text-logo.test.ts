@@ -63,9 +63,8 @@ describe("text logo SVG recipe (shared badge font machinery)", () => {
     const hostile = `</text><script>alert(1)</script>&"x`
     const { svg } = buildTextLogoSvg(hostile, "inter")
     expect(svg).not.toContain("<script")
-    // Il testo ostile appare SOLO escapato: nessun tag iniettato. Il numero di
-    // `</text>` resta quello dei due elementi emessi (alone + inchiostro).
-    expect(svg.match(/<\/text>/g)?.length).toBe(2)
+    // One escaped ink element, no separate outline element.
+    expect(svg.match(/<\/text>/g)?.length).toBe(1)
     expect(svg).toContain("&lt;/text&gt;&lt;script&gt;")
     expect(svg).toContain("&amp;")
     expect(svg).toContain("&quot;")
@@ -79,14 +78,31 @@ describe("text logo SVG recipe (shared badge font machinery)", () => {
     expect(buildTextLogoSvg("שלום", "oswald").svg).toContain('font-family="Rubik"')
   })
 
-  it("draws transparent background with a shared readability shadow", () => {
+  it("draws transparent background with only a faint shadow and no outline", () => {
     const { svg, w, h } = buildTextLogoSvg("Alien", "inter")
     expect(svg).not.toContain("<rect")
-    expect(svg).toContain('filter="url(#tds)"')
+    expect(svg).toContain('filter="url(#tls)"')
+    expect(svg).toContain('flood-opacity="0.20"')
+    expect(svg).not.toContain('stroke=')
+    expect(svg).not.toContain('stroke-width=')
     expect(w).toBeGreaterThan(0)
     expect(h).toBeGreaterThan(0)
     // A wordmark is wider than tall.
     expect(w).toBeGreaterThan(h)
+  })
+
+  it("rasterizes only white ink and a low-opacity dark shadow", async () => {
+    const { data, info } = await sharp(await buildTextLogoBuffer("Dune", "inter"))
+      .ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+    let shadowPixels = 0
+    for (let i = 0; i < data.length; i += info.channels) {
+      if (data[i + 3] > 0 && Math.max(data[i], data[i + 1], data[i + 2]) < 40) {
+        shadowPixels++
+        // 20% shadow opacity, with a small raster rounding tolerance.
+        expect(data[i + 3]).toBeLessThanOrEqual(55)
+      }
+    }
+    expect(shadowPixels).toBeGreaterThan(0)
   })
 
   it("grows with the text length (sensible size relative to the canvas)", () => {
