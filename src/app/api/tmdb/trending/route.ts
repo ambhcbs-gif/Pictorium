@@ -101,8 +101,11 @@ export async function GET(req: NextRequest) {
     rankingSourceMovie: tokenConfig?.rankingSourceMovie ?? namespaceDefaults.rankingSourceMovie,
     rankingSourceSeries: tokenConfig?.rankingSourceSeries ?? namespaceDefaults.rankingSourceSeries,
   }
-  const movieSource = resolveRankingSource(selection, "movie")
-  const seriesSource = resolveRankingSource(selection, "series")
+  // Fixed worldwide rows are independent of the user's regional/custom Top 20.
+  const worldwide = req.nextUrl.searchParams.get("worldwide") === "1"
+  const fixedWorldwideSource = { kind: "justwatch", mode: "charts" } as const
+  const movieSource = worldwide ? fixedWorldwideSource : resolveRankingSource(selection, "movie")
+  const seriesSource = worldwide ? fixedWorldwideSource : resolveRankingSource(selection, "series")
   const movieCustom = movieSource.kind === "custom" || movieSource.kind === "addon"
     ? findRankingCustomCatalog(selection.customCatalogs, movieSource.customId)
     : undefined
@@ -112,9 +115,10 @@ export async function GET(req: NextRequest) {
   const resolvedKeys = await resolveUserApiKeys(req, scopedUser)
   const apiKey = resolvedKeys.tmdb.key
   // Regione classifica: `?region=`/`?country=` > default server > IT (fail-closed su IT).
-  const region = getRegionDef(parseRegion(req.nextUrl.searchParams.get("region") ?? req.nextUrl.searchParams.get("country")) ?? normalizeRegion(namespaceDefaults.region))
+  const region = getRegionDef(worldwide ? GLOBAL_REGION_CODE : parseRegion(req.nextUrl.searchParams.get("region") ?? req.nextUrl.searchParams.get("country")) ?? normalizeRegion(namespaceDefaults.region))
   const country = region.code
-  const tmdbLang = region.lang
+  const tmdbLang = worldwide ? "zh-TW" : region.lang
+  const chartLang = region.lang
   // v2: la lingua di arricchimento segue la regione — le entry v1 (sempre it-IT)
   // non devono avvelenare le richieste non italiane.
   //
@@ -143,7 +147,7 @@ export async function GET(req: NextRequest) {
           ? `rss_jw_${seriesSource.mode}`
           : "rss_jw"
   const isDefaultScope = movieFrag === "rsm_jw" && seriesFrag === "rss_jw" && !scopedUser && !configParam
-  let cacheKey = `trending:v2:${country}`
+  let cacheKey = `trending:v2:${country}${worldwide ? ":worldwide-zh-tw" : ""}`
   if (!isDefaultScope) {
     cacheKey += `:${movieFrag}:${seriesFrag}`
     if (scopedUser) cacheKey += `:u${hashFragment(scopedUser)}`
@@ -241,7 +245,7 @@ export async function GET(req: NextRequest) {
     ): Promise<ChartFamilyPin> => {
       if (!family && !coords) return { id: CHART_LIVE_PIN_ID, snapshot: null }
       const regionCode = coords ? coords.regionCode : country
-      const regionLang = coords ? coords.regionLang : tmdbLang
+      const regionLang = coords ? coords.regionLang : chartLang
       try {
         return await ensureFreshChartFamily({
           regionCode,
@@ -376,7 +380,7 @@ export async function GET(req: NextRequest) {
           slot,
           source,
           regionCode: country,
-          regionLang: tmdbLang,
+          regionLang: chartLang,
           customCatalogs: selection.customCatalogs,
           apiKey,
           mdblistKey: resolvedKeys.mdblist.key,

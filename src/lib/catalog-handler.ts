@@ -13,13 +13,13 @@ import { addonRankingSourceKey } from "@/lib/addon-ranking"
 import { findRankingCustomCatalog } from "@/lib/custom-ranking"
 import { detectCatalogProvider, isTraktUserContentUrl } from "@/lib/catalog-provider-detect"
 import { resolveJWGenreCode } from "@/lib/justwatch"
-import { getRegionDef, pickSavedUiLang, sanitizeWatchRegion } from "@/lib/regions"
+import { getRegionDef, GLOBAL_REGION, pickSavedUiLang, sanitizeWatchRegion } from "@/lib/regions"
 import { withRankUrlTokens, type RankUrlContext } from "@/lib/rank-url-token"
 import { getCatalogEpoch } from "@/lib/catalog-epoch"
 import { filterUnreleasedMovies, isUnreleasedFilterCatalog, type UnreleasedFilterCtx } from "./catalog-handler/unreleased-filter"
 import { prefillMdbRatings } from "@/lib/ratings"
 import { resolveRatingSources } from "@/lib/rating-weights"
-import { normalizeCatalogId, normalizeCatalogIdKeys, normalizeCatalogIdList } from "@/lib/catalog-definitions"
+import { isWorldwideJwCatalogId, WORLDWIDE_JW_MOVIES_ID, normalizeCatalogId, normalizeCatalogIdKeys, normalizeCatalogIdList } from "@/lib/catalog-definitions"
 import { STREAMING_CATALOG_ID_PREFIX, STREAMING_SOURCE_HEADER, genericSelectionRegionDef, isGenericStreamingCatalogId, jwFallbackSupported, parseGenericStreamingCatalogId, parseStreamingCatalogId, type StreamingActualSource } from "@/lib/streaming-catalogs"
 import { sanitizeSeasonalCustomKeywords } from "@/lib/seasonal-theme"
 import { CHART_LIVE_PIN_ID, chartPinCacheFragment, familySlotEndMs, familySlotFloorMs, pinChartFamily, CHART_READY_TTL_MS, type ChartFamilyPin } from "@/lib/chart-generation"
@@ -216,19 +216,24 @@ async function pictoriumCatalogInner(
     return catalogResponse({ metas: [] }, 404)
   }
   const baseRegion = resolveCatalogRegionWithDefaults(req, userConfig, effectiveDefaults)
-  const region = streamingSel
+  const worldwide = isWorldwideJwCatalogId(catalogId)
+  if (worldwide && (catalogId === WORLDWIDE_JW_MOVIES_ID ? stType !== "movie" : stType !== "series")) {
+    return catalogResponse({ metas: [] }, 404)
+  }
+  const region = worldwide ? GLOBAL_REGION : streamingSel
     ? getRegionDef(streamingSel.country)
     : genericSel
       ? genericSelectionRegionDef(genericSel)
       : baseRegion
   post.rank = { req, region, defaults: effectiveDefaults, userConfig, configParam, scopedUser, apiKey, mdblistKey, tvdbKey }
-  const tmdbLang = region.lang
+  const tmdbLang = worldwide ? "zh-TW" : region.lang
+  const chartLang = region.lang
   const titleLang = resolveTitleLang(tmdbLang, userConfig?.titleLang, effectiveDefaults.titleLang)
   // Saved UI language (token > defaults) wins over the region language: regions
   // without a national chart (e.g. vi) would otherwise fall back to Global/en.
   const savedLang = pickSavedUiLang(userConfig?.lang, effectiveDefaults.lang)
   const posterLang = savedLang ?? tmdbLang.slice(0, 2).toLowerCase()
-  const regionFragment = `:r${region.code}${savedLang ? `:l${savedLang}` : ""}`
+  const regionFragment = `:r${region.code}${savedLang ? `:l${savedLang}` : ""}${worldwide ? ":worldwide-zh-tw" : ""}`
   // Filtro titoli non ancora usciti (film e serie): stessa regione del poster (region.code).
   // Liste JW dinamiche "upcoming" escluse: sono per definizione solo titoli non ancora usciti.
   const isUpcomingList = userConfig.customCatalogs?.some((c) => c.id === catalogId && /^justwatch:upcoming\b/.test(c.url ?? "")) === true
@@ -244,7 +249,7 @@ async function pictoriumCatalogInner(
   // Resolved BEFORE the refresh below: a custom-sourced JW catalog never
   // triggers JW refresh traffic (approved no-JW contract for custom).
   // (`all` has no ranking slot: it resolves as series, unused downstream.)
-  const rankingSource = resolveRankingSource(
+  const rankingSource = worldwide ? { kind: "justwatch", mode: "charts" } as const : resolveRankingSource(
     {
       customCatalogs: userConfig?.customCatalogs,
       streamingSelections: userConfig?.streamingSelections,
@@ -310,13 +315,13 @@ async function pictoriumCatalogInner(
     ? (chartEnsure
       ? await ensureFreshChartFamily({
         regionCode: region.code,
-        regionLang: tmdbLang,
+        regionLang: chartLang,
         mdblistKey,
         tmdbLang,
         tmdbKey: apiKey,
         family: chartFamily,
       })
-      : await pinChartFamily({ regionCode: region.code, regionLang: tmdbLang, mdblistKey, family: chartFamily }))
+      : await pinChartFamily({ regionCode: region.code, regionLang: chartLang, mdblistKey, family: chartFamily }))
     : { id: CHART_LIVE_PIN_ID, snapshot: null }
   const chartCgFragment = chartFamily ? chartPinCacheFragment(chartPin) : ""
 

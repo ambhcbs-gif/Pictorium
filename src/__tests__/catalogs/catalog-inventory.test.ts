@@ -75,6 +75,18 @@ describe("stesso ordine del manifest", () => {
   })
 })
 
+it("keeps the two worldwide rows separate and available beside regional rows in opt-in mode", async () => {
+  const config = { streamingSelections: [], region: getRegionDef("TW") }
+  const rows = rowIds(config)
+  expect(rows).toContainEqual(["pictorium-jw-worldwide-movies"])
+  expect(rows).toContainEqual(["pictorium-jw-worldwide-series"])
+  const ids = await manifestIds({ streamingSelections: [], region: "TW" })
+  expect(ids).toEqual(expect.arrayContaining(["pictorium-jw-movies", "pictorium-jw-series", "pictorium-jw-worldwide-movies", "pictorium-jw-worldwide-series"]))
+  const disabled = await manifestIds({ streamingSelections: [], disabledCatalogIds: ["pictorium-jw-worldwide-movies"] })
+  expect(disabled).not.toContain("pictorium-jw-worldwide-movies")
+  expect(disabled).toContain("pictorium-jw-worldwide-series")
+})
+
 describe("unione Film e Serie", () => {
   it("unisce le coppie vicine di base e personali, Film per primo", () => {
     const rows = rowIds({

@@ -503,6 +503,36 @@ describe("GET /catalog/[type]/[id]", () => {
     expect(body.metas[0].poster).toContain(`rv=${POSTER_URL_VERSION}`)
   })
 
+  it("serves an independent worldwide movie chart with Taiwan metadata and global poster scope", async () => {
+    const countries: unknown[] = []
+    const languages: string[] = []
+    vi.mocked(getServerDefaults).mockReturnValue({ region: "TW", rankingSourceMovie: "jw:popular" })
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.includes("apis.justwatch.com")) {
+        countries.push(JSON.parse(String(init?.body)).variables.countryStreamingCharts)
+        return justWatchResponse(969681, "tt22084616")
+      }
+      if (url.includes("api.themoviedb.org")) {
+        languages.push(new URL(url).searchParams.get("language") ?? "")
+        return Response.json({ id: 969681, title: "蜘蛛人：重生日", poster_path: "/p.jpg", release_date: "2026-01-01" })
+      }
+      throw new Error(`unexpected request ${url}`)
+    })
+    const res = await GET(new NextRequest("http://localhost:3000/catalog/movie/pictorium-jw-worldwide-movies.json?api_key=settings-key&region=TW"),
+      { params: Promise.resolve({ type: "movie", id: "pictorium-jw-worldwide-movies.json" }) })
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.metas).toHaveLength(1)
+    expect(body.metas[0].name).toBe("蜘蛛人：重生日")
+    expect(countries).toEqual([null])
+    expect(languages).toContain("zh-TW")
+    expect(new URL(body.metas[0].poster).searchParams.get("region")).toBe("GLOBAL")
+    const wrong = await GET(new NextRequest("http://localhost:3000/catalog/series/pictorium-jw-worldwide-movies.json?api_key=settings-key"),
+      { params: Promise.resolve({ type: "series", id: "pictorium-jw-worldwide-movies.json" }) })
+    expect(wrong.status).toBe(404)
+  })
+
   it("emits no automatic rk override on JW Top-20 rows (badges resolve live)", async () => {
     const jwBoth = Response.json({
       data: {

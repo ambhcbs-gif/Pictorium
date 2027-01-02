@@ -13,9 +13,17 @@ export type PictoriumCatalogDefinition = {
   readonly type: PictoriumCatalogType
 }
 
+export const WORLDWIDE_JW_MOVIES_ID = "pictorium-jw-worldwide-movies"
+export const WORLDWIDE_JW_SERIES_ID = "pictorium-jw-worldwide-series"
+export function isWorldwideJwCatalogId(id: string): boolean {
+  return id === WORLDWIDE_JW_MOVIES_ID || id === WORLDWIDE_JW_SERIES_ID
+}
+
 export const PICTORIUM_CATALOGS = [
   { id: "pictorium-jw-movies", name: "🇮🇹 Top 20 Italia — Film", type: "movie" },
   { id: "pictorium-jw-series", name: "🇮🇹 Top 20 Italia — Serie TV", type: "series" },
+  { id: WORLDWIDE_JW_MOVIES_ID, name: "🌐 全球電影排行榜 Top 20", type: "movie" },
+  { id: WORLDWIDE_JW_SERIES_ID, name: "🌐 全球影集排行榜 Top 20", type: "series" },
   { id: "pictorium-netflix-movies", name: "🔴 Netflix — Film", type: "movie" },
   { id: "pictorium-netflix-series", name: "🔴 Netflix — Serie TV", type: "series" },
   { id: "pictorium-prime-movies", name: "📦 Prime Video — Film", type: "movie" },
@@ -143,6 +151,7 @@ export function normalizeCatalogIdKeys(record: Record<string, string> | undefine
  * (client): la classifica segue la regione, il nome deve seguirla.
  */
 export function regionJwName(id: string, type: "movie" | "series", region: RegionDef): string | null {
+  if (isWorldwideJwCatalogId(id)) return type === "movie" ? "🌐 全球電影排行榜 Top 20" : "🌐 全球影集排行榜 Top 20"
   if (id.startsWith("pictorium-jw-new-")) {
     return `${region.flag} Ultime Uscite ${region.label} — ${type === "movie" ? "Film" : "Serie TV"}`
   }

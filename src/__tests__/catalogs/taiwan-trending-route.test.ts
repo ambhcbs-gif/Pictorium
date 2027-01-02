@@ -21,7 +21,10 @@ afterEach(() => {
 })
 
 describe("Taiwan trending user-facing route", () => {
-  it("uses Taiwan rankings and enriches names with Taiwan TMDB metadata", async () => {
+  it.each([
+    { worldwide: false, country: "TW" },
+    { worldwide: true, country: null },
+  ])("keeps Taiwan and worldwide chart scopes separate with Taiwan TMDB metadata ($worldwide)", async ({ worldwide, country }) => {
     const chartCountries: unknown[] = []
     const languages: string[] = []
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -47,14 +50,14 @@ describe("Taiwan trending user-facing route", () => {
       }
       throw new Error(`unexpected request ${url}`)
     })
-    const response = await GET(new NextRequest("http://localhost/api/tmdb/trending?region=TW&api_key=testkey"))
+    const response = await GET(new NextRequest(`http://localhost/api/tmdb/trending?region=TW&api_key=testkey${worldwide ? "&worldwide=1" : ""}`))
     expect(response.status).toBe(200)
     const buf = Buffer.from(await response.arrayBuffer())
     const body = JSON.parse(response.headers.get("content-encoding")?.includes("gzip") ? gunzipSync(buf).toString() : buf.toString())
     expect(body.movies).toMatchObject([{ id: 3002, rank: 1, title: "台灣電影名稱" }])
     expect(body.tv).toMatchObject([{ id: 3001, rank: 1, name: "台灣影集名稱" }])
     expect(chartCountries.length).toBeGreaterThan(0)
-    expect(chartCountries.every((code) => code === "TW")).toBe(true)
+    expect(chartCountries.every((code) => code === country)).toBe(true)
     expect(languages.length).toBeGreaterThan(0)
     expect(languages.every((locale) => locale === "zh-TW")).toBe(true)
   })

@@ -1,7 +1,7 @@
 import { rankingSourceCatalogName } from "@/lib/ranking-source"
 import { getJWRankings, type JWRankEntry } from "@/lib/justwatch"
 import { GLOBAL_REGION_CODE, type RegionDef } from "@/lib/regions"
-import { PICTORIUM_CATALOGS, regionJwName } from "@/lib/catalog-definitions"
+import { PICTORIUM_CATALOGS, isWorldwideJwCatalogId, regionJwName } from "@/lib/catalog-definitions"
 import { genericStreamFamily, parseGenericStreamingCatalogId, parseStreamingCatalogId, type GenericStreamingSelectionInput } from "@/lib/streaming-catalogs"
 import { detectSeasonalThemeFromCatalogName, resolveEffectiveCatalogDisplayName, type SeasonalCustomKeywordsInput, type SeasonalTheme } from "@/lib/seasonal-theme"
 import { isBuiltInChartCatalogId } from "@/lib/chart-generation"
@@ -70,6 +70,7 @@ export function chartFamilyForCatalogRequest(
   // differs.
   const streaming = parseStreamingCatalogId(catalogId)
   if (streaming) return `stream:${streaming.service}:${stType}`
+  if (isWorldwideJwCatalogId(catalogId)) return stType === "all" ? null : `jw:${stType}:charts`
   if (catalogId === "pictorium-jw-movies" || catalogId === "pictorium-jw-series") {
     if (rankingSource.kind !== "justwatch") return null
     const mode = (rankingSource as { mode?: string }).mode ?? "charts"

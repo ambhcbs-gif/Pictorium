@@ -2,7 +2,7 @@
  * Elenco dei cataloghi così come li vede l'utente: stesse voci e stesso ordine
  * del manifest Stremio (`build-manifest.ts`), più le voci spente. Funzioni pure.
  */
-import { PICTORIUM_CATALOGS, isAnimeBuiltinCatalogId, partitionAnimeCatalogsLast, regionJwName } from "./catalog-definitions"
+import { PICTORIUM_CATALOGS, isAnimeBuiltinCatalogId, isWorldwideJwCatalogId, partitionAnimeCatalogsLast, regionJwName } from "./catalog-definitions"
 import { isDefaultTop20CatalogId } from "./default-lists-reset"
 import { rankingSourceCatalogName, resolveCatalogDisplayName } from "./ranking-source"
 import type { RegionDef } from "./regions"
@@ -81,7 +81,7 @@ export function buildCatalogInventory(input: CatalogInventoryInput): CatalogEntr
   // salvati restano); Top 20 generali e anime restano sempre.
   const hideLegacyPlatforms = isStreamingOptIn(streamingSelections)
   for (const c of PICTORIUM_CATALOGS) {
-    if (hideLegacyPlatforms && !isDefaultTop20CatalogId(c.id) && !c.id.startsWith("pictorium-anime")) continue
+    if (hideLegacyPlatforms && !isDefaultTop20CatalogId(c.id) && !isWorldwideJwCatalogId(c.id) && !c.id.startsWith("pictorium-anime")) continue
     const originalName =
       rankingSourceCatalogName(
         c.id,
@@ -291,7 +291,7 @@ function originKeys(inventory: readonly CatalogEntryItem[]): Map<string, string>
       })
     } else if (item.isCustom) {
       if (item.customBaseId) keys.set(item.id, `custom:${item.customBaseId}`)
-    } else {
+    } else if (!isWorldwideJwCatalogId(item.id)) {
       // Built-in: pictorium-jw-movies / -series, pictorium-netflix-movies / -series…
       keys.set(item.id, `builtin:${item.id.replace(/-(movies|series)$/, "")}`)
     }

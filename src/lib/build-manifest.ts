@@ -2,7 +2,7 @@ import crypto from "node:crypto"
 import { touchUserActivity } from "@/lib/user-activity"
 import { NextRequest } from "next/server"
 import { APP_VERSION } from "@/generated/app-version"
-import { PICTORIUM_CATALOGS, PICTORIUM_PEOPLE_SEARCH_CATALOGS, regionJwName } from "@/lib/catalog-definitions"
+import { PICTORIUM_CATALOGS, PICTORIUM_PEOPLE_SEARCH_CATALOGS, isWorldwideJwCatalogId, regionJwName } from "@/lib/catalog-definitions"
 import { getOriginFromRequest } from "@/lib/poster-public-url"
 import { envWithFallback } from "@/lib/env-compat"
 import { decodeConfig, type PictoriumUserConfig } from "@/lib/config-token"
@@ -139,7 +139,7 @@ export async function buildManifestResponse(req: NextRequest, user?: string | nu
   const streamingSels = sanitizeGenericStreamingSelections(userConfig?.streamingSelections)
   if (streamingSels !== undefined) {
     catalogs = catalogs.filter(
-      (c) => c.id === "pictorium-jw-movies" || c.id === "pictorium-jw-series" || c.id.startsWith("pictorium-anime"),
+      (c) => c.id === "pictorium-jw-movies" || c.id === "pictorium-jw-series" || isWorldwideJwCatalogId(c.id) || c.id.startsWith("pictorium-anime"),
     )
     for (const sel of streamingSels) {
       if (!sel.enabled) continue
@@ -288,6 +288,12 @@ export async function buildManifestResponse(req: NextRequest, user?: string | nu
         else extra.push({ name: "skip", isRequired: true })
       }
       return { id: c.id, name: c.name, type: c.type, extra }
+    }
+    // Two fixed worldwide top-20 rows do not need a genre menu or paging.
+    // Preserve Home visibility with the single "All" selector when hidden,
+    // and keep the legacy full manifest under its 8 KiB compatibility cap.
+    if (isWorldwideJwCatalogId(c.id)) {
+      return { id: c.id, name: c.name, type: c.type, extra: isHomeHidden ? [{ name: "genre", isRequired: true, options: ["All"] }] : [] }
     }
     const genreOptions = getCatalogGenreOptions(c.type, c.id)
     // Built-in sources are bounded (Top 10 / Top 20): Stremio's page size is

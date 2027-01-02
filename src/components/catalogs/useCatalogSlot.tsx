@@ -5,6 +5,9 @@ import { CatalogSourceBadge } from "@/components/CatalogSourceBadge"
 import { PublicationLine } from "@/components/PublicationLine"
 import type { SimklCardItem } from "@/components/SimklCard"
 import type { CatalogEntryItem } from "@/lib/catalog-inventory"
+import { isWorldwideJwCatalogId } from "@/lib/catalog-definitions"
+import { http } from "@/lib/http"
+import { parsePublicationStamp } from "@/lib/publication-date"
 import { usePSelector } from "@/lib/context"
 import { useT } from "@/lib/contexts/TranslationContext"
 import { compatibleRankingStreaming, resolveRankingSource } from "@/lib/ranking-source"
@@ -95,6 +98,7 @@ export function useCatalogSlot(
   const kind = !item ? "none"
     : item.isStreaming ? "streaming"
     : item.isCustom ? "custom"
+    : isWorldwideJwCatalogId(id) ? "worldwide"
     : id.startsWith("pictorium-jw-") ? "jw"
     : id.startsWith("pictorium-anime") ? "anime"
     : "platform"
@@ -117,6 +121,18 @@ export function useCatalogSlot(
         if (ctrl.signal.aborted) return false
         const region = result.region || null
         setFetched({ ...empty, items: result.items.map((row) => ({ ...browseItemToSimkl(row), region })), source: result.source, updatedAt: result.updatedAt })
+      } else if (kind === "worldwide") {
+        const query = new URLSearchParams({ worldwide: "1", country: "GLOBAL" })
+        if (tmdbKey) query.set("api_key", tmdbKey)
+        if (userId) query.set("u", userId)
+        const data = await http<{ movies: SimklCardItem[]; tv: SimklCardItem[]; updatedAt?: { movie?: unknown; series?: unknown }; degraded?: boolean }>(
+          `/api/tmdb/trending?${query}`, { signal, timeout: 30000, cache: "no-store" },
+        )
+        if (ctrl.signal.aborted) return false
+        const slot = isSeries ? "series" : "movie"
+        const items = (isSeries ? data.tv : data.movies) ?? []
+        if (data.degraded && !items.length) throw new Error("ui.catalogsError")
+        setFetched({ ...empty, source: "justwatch", items: items.slice(0, 20).map(row => ({ ...row, region: "GLOBAL" })), updatedAt: parsePublicationStamp(data.updatedAt?.[slot]) })
       } else if (custom) {
         const page = await fetchCustomPreview(customItemsUrl(custom.url, tmdbKey, mdblistApiKey, CUSTOM_PAGE_SIZE, custom.datasetId, undefined, undefined, custom.addon))
         if (ctrl.signal.aborted) return false
@@ -131,9 +147,9 @@ export function useCatalogSlot(
     }
     // `custom` per campi: l'oggetto cambia identità anche quando la lista no.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, id, tmdbKey, mdblistApiKey, userId, custom?.url, custom?.datasetId, custom?.addon])
+  }, [kind, id, isSeries, tmdbKey, mdblistApiKey, userId, custom?.url, custom?.datasetId, custom?.addon])
 
-  const fetches = kind === "streaming" || kind === "custom"
+  const fetches = kind === "streaming" || kind === "custom" || kind === "worldwide"
   useEffect(() => {
     if (!near || !fetches) return
     registerRefresh(id, load)
@@ -200,7 +216,7 @@ export function useCatalogSlot(
       return make({ items: [], status, error: t("ui.catalogsError") })
     }
 
-    if (kind === "streaming") {
+    if (kind === "streaming" || kind === "worldwide") {
       if (!hasKey) return make({ items: [], status: "noKey" })
       if (!fetched) return make({ items: [], status: "loading" })
       if (fetched.error) return make({ items: [], status: "error", error: t(fetched.error) })

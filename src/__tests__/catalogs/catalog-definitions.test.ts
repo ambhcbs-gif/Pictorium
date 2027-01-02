@@ -43,6 +43,10 @@ describe("catalog definitions", () => {
   })
 
   describe("regionJwName (bandiera dinamica)", () => {
+    it("keeps explicit worldwide list names independent of the active national region", () => {
+      expect(regionJwName("pictorium-jw-worldwide-movies", "movie", getRegionDef("TW"))).toBe("🌐 全球電影排行榜 Top 20")
+      expect(regionJwName("pictorium-jw-worldwide-series", "series", getRegionDef("JP"))).toBe("🌐 全球影集排行榜 Top 20")
+    })
     it("segue flag e label della regione per i Top 20 JW", () => {
       expect(regionJwName("pictorium-jw-movies", "movie", getRegionDef("IT"))).toBe("🇮🇹 Top 20 Italia — Film")
       expect(regionJwName("pictorium-jw-series", "series", getRegionDef("IT"))).toBe("🇮🇹 Top 20 Italia — Serie TV")

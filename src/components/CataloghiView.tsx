@@ -53,7 +53,7 @@ function toGridItems(list: SimklCardItem[], region?: string | null): GridViewIte
     title: it.title ?? it.name ?? "",
     posterPath: it.poster_path ?? it.posterPath ?? null,
     rank: typeof it.rank === "number" && Number.isInteger(it.rank) && it.rank >= 0 && it.rank <= 100 ? it.rank : null,
-    region: typeof region === "string" && region.length > 0 ? region : null,
+    region: typeof region === "string" && region.length > 0 ? region : it.region ?? null,
   }))
 }
 
