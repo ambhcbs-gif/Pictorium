@@ -10,7 +10,8 @@ import type { RegionDef } from "@/lib/regions"
 import type { ServerDefaults } from "@/lib/server-defaults"
 import type { CustomRatingConfig } from "@/lib/custom-rating"
 import { isTaiwanTitleLang } from "@/lib/title-language"
-import { analyzeTitleLogoReference, selectTitleLogoReference } from "@/lib/title-logo-reference"
+import { analyzeTitleLogoReference, selectTitleLogoReference, selectSecondaryTitleLogo } from "@/lib/title-logo-reference"
+import { composeBilingualTitleLogo } from "@/lib/bilingual-title-logo"
 import { getCuratedTaiwanLogo } from "@/lib/curated-taiwan-title-logo"
 import { AUTO_WORDMARK_TRACK_FACTOR } from "@/lib/text-logo"
 import { type WikidataResult, fetchTitleFacts } from "@/lib/awards"
@@ -274,7 +275,9 @@ export async function fetchRenderData(
             const baseStyle = artwork.textLogoAuto ? { trackingEm: AUTO_WORDMARK_TRACK_FACTOR } : {}
             // Only Taiwan Chinese generated text inherits a reference. Explicit
             // image logos, non-Chinese titles and neutral samples never change.
-            let matchedStyle = {}
+            let matchedStyle: NonNullable<Parameters<typeof buildTextLogoBuffer>[2]> = {}
+            let secondaryLogo: Buffer | undefined
+            let secondaryPath: string | undefined
             if (artwork.textLogoAuto && isTaiwanTitleLang(titleLang) && /\p{Script=Han}/u.test(textLogo.text) && !neutralSample) {
               try {
                 const curated = await getCuratedTaiwanLogo(mediaType,tmdbId,renderAbort.signal)
@@ -284,22 +287,32 @@ export async function fetchRenderData(
                 }
                 const referenceSignal = AbortSignal.any([renderAbort.signal, AbortSignal.timeout(2500)])
                 let ref = artwork.textLogoReference
+                let secondary = artwork.secondaryTitleLogo
                 if (ref === undefined && effTmdbKey) {
                   const cached = getTMDBSessionCache(mediaType, tmdbId, sessionLang)
                   const details = cached?.details ?? await getDetails(mediaType, tmdbId, sessionLang, effTmdbKey, referenceSignal, 2500)
                   const images = cached?.images?.logos.some(l => l.iso_639_1 === details.original_language)
                     ? cached.images
                     : await getImages(mediaType, tmdbId, [details.original_language, "en"].filter(Boolean).join(","), effTmdbKey, referenceSignal, 2500)
-                  ref = selectTitleLogoReference(images.logos, details.original_language, details.original_title || details.original_name)
+                  secondary = selectSecondaryTitleLogo(images.logos, details.original_language, details.original_title || details.original_name)
+                  ref = secondary ?? selectTitleLogoReference(images.logos, details.original_language, details.original_title || details.original_name)
                 }
                 if (ref) {
-                  matchedStyle = await analyzeTitleLogoReference(await fetchLogoImg(ref.path, referenceSignal), ref.originalTitle) ?? {}
+                  const bitmap = await fetchLogoImg(ref.path, referenceSignal)
+                  matchedStyle = await analyzeTitleLogoReference(bitmap, ref.originalTitle) ?? {}
+                  if (secondary?.path === ref.path) { secondaryLogo = bitmap; secondaryPath = ref.path }
                 }
               } catch { /* Best effort: keep the normal wordmark on missing/unavailable reference. */ }
             }
-            const style = { ...baseStyle, ...matchedStyle }
-            if (Object.keys(matchedStyle).length) artwork.textLogoStyleKey = JSON.stringify(style)
-            return buildTextLogoBuffer(textLogo.text, textLogo.font, Object.keys(style).length ? style : undefined)
+            const isTaiwanAuto = artwork.textLogoAuto && isTaiwanTitleLang(titleLang) && /\p{Script=Han}/u.test(textLogo.text) && !neutralSample
+            const style: NonNullable<Parameters<typeof buildTextLogoBuffer>[2]> = { ...baseStyle, ...matchedStyle, ...(isTaiwanAuto ? {fontClass: matchedStyle?.fontClass ?? "bold",alignment:"center" as const} : {}) }
+            if (Object.keys(matchedStyle ?? {}).length) artwork.textLogoStyleKey = JSON.stringify(style)
+            const primary = await buildTextLogoBuffer(textLogo.text, textLogo.font, Object.keys(style).length ? style : undefined)
+            if (secondaryLogo) {
+              const bilingual = await composeBilingualTitleLogo(primary,secondaryLogo)
+              if (bilingual) { artwork.textLogoStyleKey = `${JSON.stringify(style)}:secondary=${secondaryPath}`; return bilingual }
+            }
+            return primary
           })().catch(() => null)
           // Custom logo from an external URL: same safe pipeline as the custom
           // base (allowlist + SSRF + raster-only, no SVG); a definitive

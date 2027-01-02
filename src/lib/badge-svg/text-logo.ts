@@ -45,31 +45,59 @@ export interface TextLogoStyle {
 const bounded = (value: number | undefined, lo: number, hi: number, fallback: number) =>
   typeof value === "number" && Number.isFinite(value) ? Math.min(hi, Math.max(lo, value)) : fallback
 
-/** Split a known title, never translate or synthesize characters. The source
- * row proportions guide the break; punctuation can move to the preceding row. */
+/** Keep short titles intact. Word segmentation and punctuation, rather than
+ * the foreign logo's line breaks, determine safe Chinese phrase boundaries. */
 export function splitStyledTitle(text:string, widths:readonly number[]):string[] {
-  const chars=[...text.trim()]
-  const n=Math.min(3,widths.length,Math.max(1, Math.floor(chars.length/2)))
-  if(n<=1)return [text]
-  const weights=widths.slice(0,n).map(w=>bounded(w,.25,1,1))
+  const clean=text.trim()
+  const chars=[...clean]
+  if(chars.filter(c=>!/[\s\p{Punctuation}]/u.test(c)).length<=6)return [clean]
+  const desired=Math.min(chars.length>20?3:2,Math.max(widths.length,chars.length>20?3:chars.length>9 || /[，。！？：；:;!?]/u.test(clean)?2:1))
+  if(desired<=1)return [clean]
+  const wordBounds=new Set<number>()
+  const phraseBounds=new Set<number>()
+  let offset=0
+  for(const segment of new Intl.Segmenter("zh-TW",{granularity:"word"}).segment(clean)){
+    offset+=[...segment.segment].length
+    wordBounds.add(offset)
+    if(/[，。！？、：；：—－:;,!?]/u.test(segment.segment) || /\s/u.test(segment.segment))phraseBounds.add(offset)
+  }
+  // ICU word segmentation can choose another plausible reading (e.g.
+  // 今|晚會 instead of 今晚|會). Protect common time/grammar phrases and
+  // season/part suffixes before scoring candidate breaks.
+  const protectedCuts=new Set<number>()
+  const protectedPhrases=/今晚|今晨|今夜|今天|明晚|明天|昨天|昨晚|後天|前天|早上|晚上|凌晨|時候|世界|世上|第一次|第[一二三四五六七八九十百零兩0-9]+[季集部章篇]|還是|不會|不能|不再|再見|一起|一個|一場|一段|這份|那份|這個|那個/gu
+  for(const match of clean.matchAll(protectedPhrases)){
+    const start=[...clean.slice(0,match.index)].length
+    const len=[...match[0]].length
+    for(let i=start+1;i<start+len;i++)protectedCuts.add(i)
+  }
+  const safe=(i:number)=>wordBounds.has(i) && !protectedCuts.has(i)
+    && !/[，。！？、：；）】》」』,.!?:;)]/u.test(chars[i]??"")
+    && !/[（【《「『(]/u.test(chars[i-1]??"")
+    && !/[的地得了著過們]/u.test(chars[i]??"")
+    && !/[的地得之在從向對把被於與和跟及]/u.test(chars[i-1]??"")
   const out:string[]=[]
   let from=0
-  for(let i=0;i<n-1;i++){
-    const target=from+Math.round((chars.length-from)*weights[i]/weights.slice(i).reduce((a,b)=>a+b,0))
-    const min=from+1,max=chars.length-(n-i-1)
-    let best=Math.min(max,Math.max(min,target)),score=Infinity
-    for(let j=Math.max(min,target-2);j<=Math.min(max,target+2);j++){
-      if(/[，。！？、：；）】》」』,.!?:;)]/u.test(chars[j]??""))continue
-      if(/[（【《「『(]/u.test(chars[j-1]??""))continue
-      const boundary=/[\s，。！？、：；,.!?:;]/u.test(chars[j-1]??"") || /\s/u.test(chars[j]??"")
-      const candidate=Math.abs(j-target)-(boundary ? .65 : 0)
-      if(candidate<score){score=candidate;best=j}
+  for(let k=0;k<desired-1;k++){
+    const remaining=desired-k
+    const target=from+(chars.length-from)/remaining
+    let best=-1,bestScore=Infinity
+    for(let i=from+2;i<=chars.length-2*(remaining-1);i++){
+      if(!safe(i))continue
+      const distance=Math.abs(i-target)
+      // Natural clause pauses outrank an arbitrary balanced split, but avoid
+      // a very short dangling line. Never break a known multi-character word.
+      const next=chars.slice(i,i+3).join("")
+      const transition=/^(今晚|今夜|今天|明天|明晚|當|直到|如果|然而|卻|仍然|從此)/u.test(next)
+      const score=distance-(phraseBounds.has(i)?Math.min(3,(chars.length-from)*.22):0)-(transition?1.25:0)
+      if(score<bestScore){best=i;bestScore=score}
     }
+    if(best<0)break
     out.push(chars.slice(from,best).join("").trim())
     from=best
   }
   out.push(chars.slice(from).join("").trim())
-  return out.every(Boolean)?out:[text]
+  return out.every(Boolean)?out:[clean]
 }
 
 function buildMatchedCjkLogoSvg(text:string,style:TextLogoStyle):{svg:string;w:number;h:number}{

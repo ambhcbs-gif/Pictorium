@@ -282,7 +282,7 @@ describe("auto wordmark — clean poster base", () => {
     expect(input.logoSrc).toBe("/logo-en.png")
   })
 
-  it("Taiwan mode renders the wordmark rather than any foreign image logo", async () => {
+  it("Taiwan mode renders a Chinese main title with a small original English logo", async () => {
     detailsTitle = "三國演義：群雄割據"
     posterList = [img("/clean.jpg", null)]
     logoList = [img("/logo-en.png", "en"), img("/logo-cn.png", "zh")]
@@ -297,8 +297,9 @@ describe("auto wordmark — clean poster base", () => {
     const input = await get(`${BASE_URL}&tlang=zh-tw`)
     expect(input.logoSrc).toContain(`text-logo-auto:${AUTO_WORDMARK_FONT}:三國演義：群雄割據:style=`)
     expect(input.logoSrc).toContain('"ink":"#b42035"')
+    expect(input.logoSrc).toContain('secondary=/logo-en.png')
     expect(input.logoFetch).toBeInstanceOf(Buffer)
-    // Generated Chinese text, not the source bitmap; the fill is sampled.
+    // Generated Chinese text plus a reduced English mark, not the raw source bitmap.
     expect(input.logoFetch!.equals(redLogo)).toBe(false)
     const pixels = await sharp(input.logoFetch!).ensureAlpha().raw().toBuffer()
     expect(pixels.some((v,i) => i%4===0 && Math.abs(v-180)<=6 && Math.abs(pixels[i+1]-32)<=6 && Math.abs(pixels[i+2]-53)<=6 && pixels[i+3]>230)).toBe(true)

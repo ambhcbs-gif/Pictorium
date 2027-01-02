@@ -79,6 +79,7 @@ const RENDER_FILES = [
   "src/lib/badge-svg/strip.ts",
   "src/lib/badge-svg/text-logo.ts",
   "src/lib/title-logo-reference.ts",
+  "src/lib/bilingual-title-logo.ts",
   "src/lib/curated-taiwan-title-logo.ts",
   "src/lib/curated-taiwan-artwork-data.ts",
   "src/lib/detail-logo-contrast.ts",

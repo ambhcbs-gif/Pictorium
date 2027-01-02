@@ -5,7 +5,8 @@ import { resolveTextLogo, resolveAutoWordmark, AUTO_WORDMARK_TRACK_FACTOR } from
 import { buildTextLogoBuffer } from "./svg-badge"
 import { fetchLogoImg } from "./poster-render-helpers"
 import { fetchValidatedCustomImage } from "./custom-poster-base"
-import { selectTitleLogoReference, analyzeTitleLogoReference } from "./title-logo-reference"
+import { selectTitleLogoReference, analyzeTitleLogoReference, selectSecondaryTitleLogo } from "./title-logo-reference"
+import { composeBilingualTitleLogo } from "./bilingual-title-logo"
 import { isCustomPosterUrl } from "./utils"
 import { curatedTaiwanEntry, getCuratedTaiwanLogo } from "./curated-taiwan-title-logo"
 import { adaptDetailImageLogo, adaptDetailTextLogoStyle } from "./detail-logo-contrast"
@@ -92,27 +93,37 @@ export async function renderStandaloneLogo({mediaType,tmdbId,tmdbKey,mapping,sig
   if (!textLogo) return null
   const originalTitle=details?.original_title || details?.original_name
   const originalLanguage=details?.original_language
-  // For a Chinese generated title we borrow reference color, layout and lettering class,
-  // never the foreign logo image. Only one bounded reference image fetch.
+  // Automatic Chinese title uses a small, verified English/original logo as
+  // secondary artwork, with one bounded reference fetch.
   let style: Parameters<typeof buildTextLogoBuffer>[2] = typed ? undefined : {trackingEm:AUTO_WORDMARK_TRACK_FACTOR}
+  let secondary: Buffer | undefined
+  let secondaryAdjusted = false
   if (!typed && /\p{Script=Han}/u.test(textLogo.text)) {
+    style={...style,fontClass:"bold",alignment:"center"}
     try {
       const refSignal=AbortSignal.any([signal,AbortSignal.timeout(2500)])
       if (originalLanguage && !["zh","en"].includes(originalLanguage) && !logos.some(l=>l.iso_639_1===originalLanguage)) {
         const originalImages=await getImages(mediaType,tmdbId,originalLanguage,tmdbKey,refSignal,2500)
         logos=[...logos,...originalImages.logos]
       }
-      const ref=selectTitleLogoReference(logos,originalLanguage,originalTitle)
+      const selected=selectSecondaryTitleLogo(logos,originalLanguage,originalTitle)
+      const ref=selected ?? selectTitleLogoReference(logos,originalLanguage,originalTitle)
       if (ref) {
-        const matched=await analyzeTitleLogoReference(await fetchLogoImg(ref.path,refSignal),ref.originalTitle)
-        if (matched) style={...style,...matched}
+        const raw=await fetchLogoImg(ref.path,refSignal)
+        const matched=await analyzeTitleLogoReference(raw,ref.originalTitle)
+        if (matched) style={...style,...matched,alignment:"center"}
+        if (selected?.path===ref.path) {
+          const safe=await transparentLogoPng(raw)
+          if(safe){const display=await adaptDetailImageLogo(safe);secondary=display.png;secondaryAdjusted=display.adjusted}
+        }
       }
     } catch { transient=true }
   }
   const adapted = typed ? {style,adjusted:false} : adaptDetailTextLogoStyle(style)
-  const png=await buildTextLogoBuffer(textLogo.text,textLogo.font,adapted.style)
+  const primary=await buildTextLogoBuffer(textLogo.text,textLogo.font,adapted.style)
+  const png=(secondary && await composeBilingualTitleLogo(primary,secondary)) || primary
   // Details are already normalized by the shared strict Taiwan metadata path.
   // Compare explicit original text, not a guessed region inferred from script.
   const isLocal=!!localized && localized!==originalTitle
-  return {png,source:typed?"saved-text":isLocal?"taiwan-text":"original-text",transient,contrastAdjusted:adapted.adjusted}
+  return {png,source:typed?"saved-text":isLocal?"taiwan-text":"original-text",transient,contrastAdjusted:adapted.adjusted || secondaryAdjusted}
 }

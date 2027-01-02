@@ -83,6 +83,7 @@ export interface PosterArtwork {
    */
   textLogoAuto: boolean
   textLogoReference?: import("@/lib/title-logo-reference").TitleLogoReference | null
+  secondaryTitleLogo?: import("@/lib/title-logo-reference").TitleLogoReference | null
   textLogoStyleKey?: string
 }
 

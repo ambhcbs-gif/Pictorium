@@ -17,6 +17,17 @@ export function selectTitleLogoReference(logos: readonly TMDBImage[], originalLa
   return selected ? { path: selected.file_path, originalTitle: original ? originalTitle ?? undefined : undefined } : null
 }
 
+/** A bilingual subtitle is a real English logo, or the non-Chinese original
+ * when English is absent. Never display unverified Chinese-region artwork. */
+export function selectSecondaryTitleLogo(logos: readonly TMDBImage[], originalLanguage?: string | null, originalTitle?: string | null): TitleLogoReference | null {
+  const lang=originalLanguage?.toLowerCase().split(/[-_]/)[0]
+  const valid=logos.filter(logo=>/^\/[A-Za-z0-9_.-]+\.(png|svg|webp|jpe?g)$/i.test(logo.file_path))
+  const selected=valid.find(logo=>logo.iso_639_1?.toLowerCase()==="en")
+    ?? (lang && !/^(zh|zho|chi|cmn|yue|wuu|nan|hak|gan|hsn|lzh|cdo|cjy|cpx|mnp)$/.test(lang)
+      ? valid.find(logo=>logo.iso_639_1?.toLowerCase()===lang):undefined)
+  return selected ? {path:selected.file_path,originalTitle:selected.iso_639_1?.toLowerCase()===lang?originalTitle??undefined:undefined}:null
+}
+
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n))
 const round = (n: number) => Math.round(n * 100) / 100
 

@@ -19,7 +19,7 @@ import { isCustomPosterUrl } from "@/lib/utils"
 import { selectBestLogo, logoBestLogoFallbackReason } from "@/lib/logo-selection"
 import { resolveAutoWordmark, resolveTextLogo } from "@/lib/text-logo"
 import { getCuratedTaiwanLogo } from "@/lib/curated-taiwan-title-logo"
-import { selectTitleLogoReference } from "@/lib/title-logo-reference"
+import { selectTitleLogoReference, selectSecondaryTitleLogo } from "@/lib/title-logo-reference"
 import { isTaiwanTitleLang, posterImageLanguages, selectLandscapeBackdrop, selectTaiwanPrintedFallback, taiwanTitleArtworkPool } from "@/lib/title-language"
 import { combineAbortSignals } from "@/lib/abort-signal"
 import { cachedImageBytes } from "@/lib/image-bytes-cache"
@@ -442,7 +442,11 @@ export async function resolveAutoSources(
     }
     // The full logo list remains available for explicit, manual overrides.
     const allLogos: TMDBImage[] = images.logos
-    if (isTaiwanTitleLang(titleLang)) artwork.textLogoReference = selectTitleLogoReference(allLogos, details.original_language, details.original_title || details.original_name)
+    if (isTaiwanTitleLang(titleLang)) {
+      artwork.textLogoReference = selectSecondaryTitleLogo(allLogos, details.original_language, details.original_title || details.original_name)
+        ?? selectTitleLogoReference(allLogos, details.original_language, details.original_title || details.original_name)
+      artwork.secondaryTitleLogo = selectSecondaryTitleLogo(allLogos, details.original_language, details.original_title || details.original_name)
+    }
     const allBackdrops = images.backdrops ?? []
     if (isTaiwanTitleLang(titleLang)) {
       images = {

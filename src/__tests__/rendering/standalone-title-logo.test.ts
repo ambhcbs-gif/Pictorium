@@ -88,13 +88,17 @@ describe("transparent standalone Taiwan logo",()=>{
     expect(result?.contrastAdjusted).toBeUndefined()
     expect((await sharp(result!.png).stats()).channels[0].max).toBe(0)
   })
-  it("uses a Taiwan text wordmark and borrows only original logo ink",async()=>{
+  it("uses a Taiwan text wordmark and a smaller English logo",async()=>{
     vi.mocked(getImages).mockResolvedValue({id:1,logos:[img("/chinese.png","zh","CN"),img("/english.png","en")],posters:[],backdrops:[]})
     const result=await renderStandaloneLogo(request)
     expect(result?.source).toBe("taiwan-text")
     expect(result?.contrastAdjusted).toBe(true)
     expect(buildTextLogoBuffer).toHaveBeenCalledWith("三人要守密，兩人得死去",expect.any(String),expect.objectContaining({ink:expect.stringMatching(/^#[0-9a-f]{6}$/)}))
     expect(fetchLogoImg).toHaveBeenCalledWith("/english.png",expect.anything())
+    // Two stacked alpha bands; the original mocked text alone is 200×60.
+    const meta=await sharp(result!.png).metadata()
+    expect(meta.height).toBeGreaterThan(60)
+    expect(meta.hasAlpha).toBe(true)
   })
   it("uses original text when there is no Taiwan title rather than generic zh metadata",async()=>{
     vi.mocked(getDetails).mockResolvedValue({...details,name:"完美圈套",translations:{translations:[{iso_639_1:"zh",iso_3166_1:"CN",data:{name:"完美圈套"}}]}} as never)
