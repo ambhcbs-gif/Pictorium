@@ -10,7 +10,7 @@ import { http } from "@/lib/http"
 import { parsePublicationStamp } from "@/lib/publication-date"
 import { usePSelector } from "@/lib/context"
 import { useT } from "@/lib/contexts/TranslationContext"
-import { compatibleRankingStreaming, resolveRankingSource } from "@/lib/ranking-source"
+import { compatibleRankingStreaming, resolveRankingSource, worldwideRankingValue, WORLDWIDE_RANKING_OPTIONS } from "@/lib/ranking-source"
 import { browseItemToSimkl, fetchStreamingBrowse, type StreamingActualSource } from "@/lib/streaming-catalog-client"
 import { currentPathUuid } from "@/lib/user-token"
 import type { CatalogRowSlot } from "./CatalogRow"
@@ -86,6 +86,12 @@ export function useCatalogSlot(
   const streamingSelections = usePSelector((v) => v.streamingSelections)
   const rankingSourceMovie = usePSelector((v) => v.rankingSourceMovie)
   const rankingSourceSeries = usePSelector((v) => v.rankingSourceSeries)
+  const worldwideMovie = usePSelector(v => v.worldwideRankingSourceMovie)
+  const worldwideSeries = usePSelector(v => v.worldwideRankingSourceSeries)
+  const worldwideNonce = usePSelector(v => v.worldwideRankSourceNonce)
+  const worldwideStatus = usePSelector(v => v.worldwideRankingSourceStatus)
+  const configToken = usePSelector(v => v.localConfigToken)
+  const configTokenStatus = usePSelector(v => v.localConfigTokenStatus)
   const userId = usePSelector((v) => v.currentUserId)
   const tmdbKey = usePSelector((v) => v.tmdbKey)
   const serverHasTmdbKey = usePSelector((v) => v.serverHasTmdbKey)
@@ -125,6 +131,7 @@ export function useCatalogSlot(
         const query = new URLSearchParams({ worldwide: "1", country: "GLOBAL" })
         if (tmdbKey) query.set("api_key", tmdbKey)
         if (userId) query.set("u", userId)
+        if (configToken) query.set("config", configToken)
         const data = await http<{ movies: SimklCardItem[]; tv: SimklCardItem[]; updatedAt?: { movie?: unknown; series?: unknown }; degraded?: boolean }>(
           `/api/tmdb/trending?${query}`, { signal, timeout: 30000, cache: "no-store" },
         )
@@ -132,7 +139,7 @@ export function useCatalogSlot(
         const slot = isSeries ? "series" : "movie"
         const items = (isSeries ? data.tv : data.movies) ?? []
         if (data.degraded && !items.length) throw new Error("ui.catalogsError")
-        setFetched({ ...empty, source: "justwatch", items: items.slice(0, 20).map(row => ({ ...row, region: "GLOBAL" })), updatedAt: parsePublicationStamp(data.updatedAt?.[slot]) })
+        setFetched({ ...empty, source: worldwideRankingValue(isSeries ? worldwideSeries : worldwideMovie) ? "unknown" : "justwatch", items: items.slice(0, 20).map(row => ({ ...row, region: "GLOBAL" })), updatedAt: parsePublicationStamp(data.updatedAt?.[slot]) })
       } else if (custom) {
         const page = await fetchCustomPreview(customItemsUrl(custom.url, tmdbKey, mdblistApiKey, CUSTOM_PAGE_SIZE, custom.datasetId, undefined, undefined, custom.addon))
         if (ctrl.signal.aborted) return false
@@ -147,18 +154,18 @@ export function useCatalogSlot(
     }
     // `custom` per campi: l'oggetto cambia identità anche quando la lista no.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, id, isSeries, tmdbKey, mdblistApiKey, userId, custom?.url, custom?.datasetId, custom?.addon])
+  }, [kind, id, isSeries, tmdbKey, mdblistApiKey, userId, configToken, worldwideNonce, worldwideMovie, worldwideSeries, custom?.url, custom?.datasetId, custom?.addon])
 
   const fetches = kind === "streaming" || kind === "custom" || kind === "worldwide"
   useEffect(() => {
-    if (!near || !fetches) return
+    if (!near || !fetches || (kind === "worldwide" && (worldwideStatus === "saving" || configTokenStatus === "pending" || configTokenStatus === "error"))) return
     registerRefresh(id, load)
     void load()
     return () => {
       registerRefresh(id, null)
       controllerRef.current?.abort()
     }
-  }, [near, fetches, id, namespace, load, registerRefresh])
+  }, [near, fetches, id, namespace, load, registerRefresh, kind, worldwideStatus, configTokenStatus])
 
   useEffect(() => {
     if (near && platform) void loadPlatform(platform)
@@ -217,13 +224,15 @@ export function useCatalogSlot(
     }
 
     if (kind === "streaming" || kind === "worldwide") {
+      if (kind === "worldwide" && (worldwideStatus === "saving" || configTokenStatus === "pending")) return make({items: [], status: "loading"})
+      if (kind === "worldwide" && configTokenStatus === "error") return make({items: [], status: "error", error: t("ui.catalogsError")})
       if (!hasKey) return make({ items: [], status: "noKey" })
       if (!fetched) return make({ items: [], status: "loading" })
       if (fetched.error) return make({ items: [], status: "error", error: t(fetched.error) })
       return make({
         items: fetched.items,
         status: "ready",
-        source: <CatalogSourceBadge actual={fetched.source} iconOnly />,
+        source: kind === "worldwide" && worldwideRankingValue(isSeries ? worldwideSeries : worldwideMovie) ? <span className="text-xs text-muted">{WORLDWIDE_RANKING_OPTIONS.find(o => o.id === worldwideRankingValue(isSeries ? worldwideSeries : worldwideMovie))?.label}</span> : <CatalogSourceBadge actual={fetched.source} iconOnly />,
         notice: staleNotice(fetched.updatedAt),
         updatedAt: fetched.updatedAt,
       })
@@ -246,5 +255,5 @@ export function useCatalogSlot(
       notice: items.length > 0 ? staleNotice(null) : undefined,
       source: host && <span className="truncate" title={custom?.addon?.manifestUrl}>{host} · {custom?.addon?.catalogId}</span>,
     })
-  }, [item, kind, isSeries, retry, trending, trendingStatus, trendingUpdatedAt, animeList, animeStatus, animeSource, animeUpdatedAt, hasKey, platform, streamingCharts, platformErrors, fetched, custom, customCatalogs, streamingSelections, rankingSourceMovie, rankingSourceSeries, t])
+  }, [item, kind, isSeries, retry, trending, trendingStatus, trendingUpdatedAt, animeList, animeStatus, animeSource, animeUpdatedAt, hasKey, platform, streamingCharts, platformErrors, fetched, custom, customCatalogs, streamingSelections, rankingSourceMovie, rankingSourceSeries, worldwideMovie, worldwideSeries, worldwideStatus, configTokenStatus, t])
 }

@@ -5,7 +5,7 @@
 
 import type { NextRequest } from "next/server"
 import type { Mapping } from "@/lib/types"
-import { GLOBAL_REGION_CODE, type RegionDef } from "@/lib/regions"
+import { GLOBAL_REGION_CODE, GLOBAL_REGION, type RegionDef } from "@/lib/regions"
 import type { ServerDefaults } from "@/lib/server-defaults"
 import { chartListGroupKey, chartPinCacheFragment, pinChartFamily, type ChartFamilyPin } from "@/lib/chart-generation"
 import { ensureFreshChartFamily } from "@/lib/chart-renewal"
@@ -15,7 +15,7 @@ import { getOriginFromRequest } from "@/lib/poster-public-url"
 import { hashKey } from "@/lib/poster-render-helpers"
 import { isAutomaticTrendRank } from "@/lib/badge-priority"
 import { parseListRankParam } from "@/lib/poster-params-hardening"
-import { resolveRankingSource } from "@/lib/ranking-source"
+import { resolveScopedRankingSource, prefersWorldwideRank } from "@/lib/ranking-source"
 import { streamingRankingCoordinates, streamingRankingItemsFromPin } from "@/lib/streaming-ranking"
 import type { PosterAdmission } from "./admission"
 import { POSTER_PREFLIGHT_MS, POSTER_TMDB_TIMEOUT_MS, RENDER_TIMEOUT_MS } from "./constants"
@@ -123,10 +123,15 @@ export async function runRankingPreflight(ctx: RankingPreflightContext) {
     streamingSelections: configOverride?.streamingSelections ?? sd.streamingSelections,
     rankingSourceMovie: configOverride?.rankingSourceMovie ?? sd.rankingSourceMovie,
     rankingSourceSeries: configOverride?.rankingSourceSeries ?? sd.rankingSourceSeries,
+    worldwideRankingSourceMovie: configOverride?.worldwideRankingSourceMovie ?? sd.worldwideRankingSourceMovie,
+    worldwideRankingSourceSeries: configOverride?.worldwideRankingSourceSeries ?? sd.worldwideRankingSourceSeries,
   }
-  const rankingSourcePre = resolveRankingSource(
+  const worldRank = prefersWorldwideRank(posterRegion.code, hardenedParams.get("worldwide"))
+  const rankRegion = worldRank ? GLOBAL_REGION : posterRegion
+  const rankingSourcePre = resolveScopedRankingSource(
     rankingSelectionPre,
     mediaType === "movie" ? "movie" : "series",
+    rankRegion.code, worldRank,
   )
   const rankingCustomPre = rankingSourcePre.kind === "custom" || rankingSourcePre.kind === "addon"
     ? findRankingCustomCatalog(rankingSelectionPre.customCatalogs, rankingSourcePre.customId)
@@ -175,7 +180,7 @@ export async function runRankingPreflight(ctx: RankingPreflightContext) {
   // la rank route); nessun fetch, nessun gate, nessun fallback inventato.
   const jwGlobalUnsupported = rankingSourcePre.kind === "justwatch" &&
     (rankingSourcePre.mode === "popular" || rankingSourcePre.mode === "trending") &&
-    posterRegion.code === GLOBAL_REGION_CODE
+    rankRegion.code === GLOBAL_REGION_CODE
   // Conditional pins: pinChartFamily revalidates durable storage, so only
   // pin families this request actually needs. ranking=0 (or an explicit rank
   // override) skips the JW pin; custom sources skip JW chart I/O entirely;
@@ -189,7 +194,7 @@ export async function runRankingPreflight(ctx: RankingPreflightContext) {
   // per family (H4).
   const needJwPin = needTrendFetch && !jwGlobalUnsupported && rankingSourcePre.kind === "justwatch"
   const needAnimePin = needAnimeFetch
-  const jwGroupInput = { regionCode: posterRegion.code, regionLang: posterRegion.lang }
+  const jwGroupInput = { regionCode: rankRegion.code, regionLang: rankRegion.lang }
   const needStreamingPin = needTrendFetch && streamingRankPre !== null
   const chartAnimeFamily = mediaType === "movie" ? "anime:movie" : "anime:series"
   const animeGroupInput = { regionCode: posterRegion.code, regionLang: posterRegion.lang, mdblistKey: animeKeyUsed }
@@ -208,7 +213,7 @@ export async function runRankingPreflight(ctx: RankingPreflightContext) {
       ? awaitWithOwnBudget(pinChartFamily({ ...animeGroupInput, family: chartAnimeFamily }), pinBudgetMs, req.signal).catch(() => null)
       : Promise.resolve(null),
   ])
-  const jwSourceKey = `jw:${mediaType === "movie" ? "MOVIE" : "SHOW"}:${posterRegion.code}:20:${posterRegion.lang}${rankingSourcePre.kind === "justwatch" && rankingSourcePre.mode !== "charts" ? `:${rankingSourcePre.mode}` : ""}:g${chartListGroupKey(jwGroupInput)}${jwPrePin ? chartPinCacheFragment(jwPrePin) : ":cglive"}`
+  const jwSourceKey = `jw:${mediaType === "movie" ? "MOVIE" : "SHOW"}:${rankRegion.code}:20:${rankRegion.lang}${rankingSourcePre.kind === "justwatch" && rankingSourcePre.mode !== "charts" ? `:${rankingSourcePre.mode}` : ""}:g${chartListGroupKey(jwGroupInput)}${jwPrePin ? chartPinCacheFragment(jwPrePin) : ":cglive"}`
   const streamingSourceKey = streamingRankPre
     ? `streaming:${mediaType}:${streamingRankPre.family}:g${chartListGroupKey({ regionCode: streamingRankPre.regionCode, regionLang: streamingRankPre.regionLang })}${streamingPrePin ? chartPinCacheFragment(streamingPrePin) : ":cglive"}`
     : ""
@@ -318,9 +323,9 @@ export async function runRankingPreflight(ctx: RankingPreflightContext) {
         }), preflightBudgetMs, req.signal)
         .catch(() => { trendRankLive = false; return null })
       : awaitWithOwnBudget(sharedSourceFetch<ChartFamilyPin>(jwSourceKey, () => ensureFreshChartFamily({
-        regionCode: posterRegion.code,
-        regionLang: posterRegion.lang,
-        tmdbLang: posterRegion.lang,
+        regionCode: rankRegion.code,
+        regionLang: rankRegion.lang,
+        tmdbLang: rankRegion.lang,
         signal: preflightSourceSignal,
         family: jwFamily,
         prePin: jwPrePin,
@@ -338,14 +343,14 @@ export async function runRankingPreflight(ctx: RankingPreflightContext) {
           // resurrect a stale platform/custom rank past it); a genuine miss
           // in a published snapshot stays null (never resurrect a stale
           // saved rank for an unranked title).
-          if (!pin.snapshot) return isNewJwModePre ? null : savedAutomaticRank(mapping)
+          if (!pin.snapshot) return isNewJwModePre || worldRank || hardenedParams.has("worldwide") ? null : savedAutomaticRank(mapping)
           const found = pin.snapshot.rows.find((x) => x.tmdbId === tmdbId)?.rank ?? null
           // Automatic badges read official Top-20 positions only: an
           // official rank past the window (overfetch shift, package-filter
           // ranks) yields no badge — never clamped, never remapped.
           return isAutomaticTrendRank(found) ? found : null
         })
-        .catch(() => { trendRankLive = false; trendSnapshotPin = null; return isNewJwModePre ? null : savedAutomaticRank(mapping) }))
+        .catch(() => { trendRankLive = false; trendSnapshotPin = null; return isNewJwModePre || worldRank || hardenedParams.has("worldwide") ? null : savedAutomaticRank(mapping) }))
   const animePreflight: Promise<number | null> = !needAnimeFetch
     // List-rank context wins over live anime (decision A): a skipped fetch
     // resolves to null, never NaN (stable cache key, no phantom anime win).
@@ -377,6 +382,7 @@ export async function runRankingPreflight(ctx: RankingPreflightContext) {
   // extend the existing render budget.
   const preflightMs = Date.now() - preflightStart
   return {
+    rankRegion,
     rankingSourcePre,
     rankingCustomPre,
     streamingRankPre,

@@ -205,6 +205,7 @@ export interface FactCapContext {
   readonly preRelease: boolean
   readonly preDigital: string | null
   readonly preJw: boolean | null
+  readonly rankRegion?: RegionDef
   readonly rankingSourcePre: RankingSource
   readonly rankingCustomPre: CustomCatalogConfig | undefined
   readonly streamingRankPre: RankingPreflight["streamingRankPre"]
@@ -290,6 +291,7 @@ export function resolveFactCap(
     // max-age=0 + no store (see factExpiredAtWrite below).
     return remaining > 0 ? remaining : 0
   }
+  const rankRegion = ctx.rankRegion ?? posterRegion
   let trendFactMs: number | null = null
   if (
     isRankFactConsumed({
@@ -332,24 +334,24 @@ export function resolveFactCap(
           ? jwTitlesRemainingMs(
             {
               objectType: mediaType === "movie" ? "MOVIE" : "SHOW",
-              country: posterRegion.code,
+              country: rankRegion.code,
               first: 20,
               offset: 0,
               sortBy: rankingSourcePre.mode === "popular" ? "POPULAR" : "TRENDING",
               packages: undefined,
               genres: undefined,
               monetizationTypes: [...JW_DIGITAL_MONETIZATION_TYPES],
-              language: posterRegion.lang,
+              language: rankRegion.lang,
               overfetch: false,
             },
             factNowMs,
           )
           : jwRankingsRemainingMs(
             mediaType === "movie" ? "MOVIE" : "SHOW",
-            posterRegion.code,
+            rankRegion.code,
             20,
             undefined,
-            posterRegion.lang,
+            rankRegion.lang,
             factNowMs,
           )
       )

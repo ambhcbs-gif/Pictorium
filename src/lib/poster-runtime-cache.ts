@@ -477,6 +477,7 @@ export function normalizePosterCacheParams(
     params.set("logoFit", logoFit === "0" ? "0" : "1")
   }
 
+  if (params.has("worldwide") && !["0", "1"].includes(params.get("worldwide") ?? "")) params.delete("worldwide")
   // debug / netgeo: render enables only on the exact "1". Anything else is
   // inert → collapse onto absent (same render, one key).
   for (const key of ["debug", "netgeo"]) {

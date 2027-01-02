@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server"
 import { fetchTop20Ranking } from "@/lib/top20-ranking"
-import { resolveRankingSource } from "@/lib/ranking-source"
-import { findRankingCustomCatalog } from "@/lib/custom-ranking"
+import { resolveRankingSource, resolveWorldwideRankingSource } from "@/lib/ranking-source"
+import { findRankingCustomCatalog, customRankingRemainingMs } from "@/lib/custom-ranking"
 import { getDetails, getImages, resolveUserApiKeys } from "@/lib/tmdb"
 import { getServerDefaults, getServerDefaultsForUser } from "@/lib/server-defaults"
 import { touchUserActivity } from "@/lib/user-activity"
@@ -100,12 +100,13 @@ export async function GET(req: NextRequest) {
     streamingSelections: tokenConfig?.streamingSelections ?? namespaceDefaults.streamingSelections,
     rankingSourceMovie: tokenConfig?.rankingSourceMovie ?? namespaceDefaults.rankingSourceMovie,
     rankingSourceSeries: tokenConfig?.rankingSourceSeries ?? namespaceDefaults.rankingSourceSeries,
+    worldwideRankingSourceMovie: tokenConfig?.worldwideRankingSourceMovie ?? namespaceDefaults.worldwideRankingSourceMovie,
+    worldwideRankingSourceSeries: tokenConfig?.worldwideRankingSourceSeries ?? namespaceDefaults.worldwideRankingSourceSeries,
   }
   // Fixed worldwide rows are independent of the user's regional/custom Top 20.
   const worldwide = req.nextUrl.searchParams.get("worldwide") === "1"
-  const fixedWorldwideSource = { kind: "justwatch", mode: "charts" } as const
-  const movieSource = worldwide ? fixedWorldwideSource : resolveRankingSource(selection, "movie")
-  const seriesSource = worldwide ? fixedWorldwideSource : resolveRankingSource(selection, "series")
+  const movieSource = worldwide ? resolveWorldwideRankingSource(selection, "movie") : resolveRankingSource(selection, "movie")
+  const seriesSource = worldwide ? resolveWorldwideRankingSource(selection, "series") : resolveRankingSource(selection, "series")
   const movieCustom = movieSource.kind === "custom" || movieSource.kind === "addon"
     ? findRankingCustomCatalog(selection.customCatalogs, movieSource.customId)
     : undefined
@@ -539,7 +540,14 @@ export async function GET(req: NextRequest) {
       log.warn("Trending degraded — response not cached", { country, movies: movieResults.length, tv: tvResults.length })
       return jsonGzip({ movies: body.movies, tv: body.tv, updatedAt: body.updatedAt, degraded: true }, 200, { "Cache-Control": "no-store" }, acceptEncoding)
     }
-    const addonTtl = addonRankingExpiresAt === null ? undefined : addonRankingExpiresAt - Date.now()
+    const sourceTtls: number[] = []
+    if (worldwide) for (const [slot, custom] of [["movie", movieCustom], ["series", seriesCustom]] as const) {
+      if (custom?.url.startsWith("tmdb:worldwide:")) {
+        sourceTtls.push(customRankingRemainingMs({ custom, slot, apiKey, mdblistKey: resolvedKeys.mdblist.key, tvdbKey: resolvedKeys.tvdb.key, userId: scopedUser }) ?? 0)
+      }
+    }
+    if (addonRankingExpiresAt !== null) sourceTtls.push(addonRankingExpiresAt - Date.now())
+    const addonTtl = sourceTtls.length ? Math.min(...sourceTtls) : undefined
     if (addonTtl === undefined || addonTtl > 0) {
       cacheSet(cacheKey, body, ["tmdb", "trending", country], addonTtl)
     }

@@ -208,6 +208,8 @@ const OTHER_PAGES = {
   streamingSelections: "catalogsView",
   rankingSourceMovie: "catalogsView",
   rankingSourceSeries: "catalogsView",
+  worldwideRankingSourceMovie: "catalogsView",
+  worldwideRankingSourceSeries: "catalogsView",
   disabledCatalogIds: "catalogsView",
   homeDisabledCatalogIds: "catalogsView",
   catalogOrder: "catalogsView",

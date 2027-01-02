@@ -14,6 +14,7 @@ import {
   RANKING_SOURCE_JW_POPULAR,
   RANKING_SOURCE_JW_TRENDING,
   type RankingStreamingOption,
+  WORLDWIDE_RANKING_OPTIONS, worldwideRankingValue,
 } from "@/lib/ranking-source"
 import { useOutsideDismiss } from "@/lib/useOutsideDismiss"
 import { parseAnyStreamingCatalogId } from "@/lib/streaming-catalogs"
@@ -368,7 +369,7 @@ function RankingInfoPopover({
  * resolver-derived, so a deleted, disabled or type-incompatible custom always
  * displays JustWatch.
  */
-export function RankingSourceSection({ regionCode }: { regionCode?: string } = {}) {
+export function RankingSourceSection({ regionCode, showWorldwide = false }: { regionCode?: string; showWorldwide?: boolean } = {}) {
   const { t } = useT()
   const ed = usePosterEditor()
   const activeRegionCode = regionCode || ed.defaultRegion || "IT"
@@ -380,6 +381,7 @@ export function RankingSourceSection({ regionCode }: { regionCode?: string } = {
   const rankingSourceSeries = usePSelector((v) => v.rankingSourceSeries)
   const setRankingSource = usePSelector((v) => v.setRankingSource)
   const [saving, setSaving] = useState<null | RankingSlotKey>(null)
+  const worldSaving = usePSelector((v) => v.worldwideRankingSourceStatus) === "saving"
 
   const selection = { customCatalogs, streamingSelections, rankingSourceMovie, rankingSourceSeries }
   const movieSource = resolveRankingSource(selection, "movie")
@@ -418,7 +420,7 @@ export function RankingSourceSection({ regionCode }: { regionCode?: string } = {
   const isSeriesIncompatible = isGlobal && (seriesValue === RANKING_SOURCE_JW_POPULAR || seriesValue === RANKING_SOURCE_JW_TRENDING)
 
   const onPick = async (slot: RankingSlotKey, value: string) => {
-    if (saving) return
+    if (saving || worldSaving) return
     setSaving(slot)
     try {
       await setRankingSource(slot, value)
@@ -428,6 +430,7 @@ export function RankingSourceSection({ regionCode }: { regionCode?: string } = {
   }
 
   return (
+    <>
     <section className="relative z-30 mb-5 flex flex-wrap items-center gap-x-4 gap-y-1">
         <span className="flex items-center gap-1.5 text-sm text-muted">
           {t("ui.rankingSourceTitle")}
@@ -444,7 +447,7 @@ export function RankingSourceSection({ regionCode }: { regionCode?: string } = {
             options={movieOptions}
             streamingOptions={movieStreamingOptions}
             value={movieValue}
-            disabled={saving !== null}
+            disabled={saving !== null || worldSaving}
             isGlobal={isGlobal}
             isIncompatible={isMovieIncompatible}
             onPick={onPick}
@@ -457,7 +460,7 @@ export function RankingSourceSection({ regionCode }: { regionCode?: string } = {
             options={seriesOptions}
             streamingOptions={seriesStreamingOptions}
             value={seriesValue}
-            disabled={saving !== null}
+            disabled={saving !== null || worldSaving}
             isGlobal={isGlobal}
             isIncompatible={isSeriesIncompatible}
             onPick={onPick}
@@ -471,5 +474,30 @@ export function RankingSourceSection({ regionCode }: { regionCode?: string } = {
           seriesOptionsCount={seriesOptions.length + seriesStreamingOptions.length}
         />
     </section>
+    {showWorldwide && <WorldwideRankingSourceSection />}
+    </>
   )
+}
+
+/** Separate fixed-worldwide choices: only sources with genuine global data. */
+export function WorldwideRankingSourceSection() {
+  const movie = usePSelector(v => v.worldwideRankingSourceMovie)
+  const series = usePSelector(v => v.worldwideRankingSourceSeries)
+  const status = usePSelector(v => v.worldwideRankingSourceStatus)
+  const localStatus = usePSelector(v => v.rankingSourceStatus)
+  const setSource = usePSelector(v => v.setWorldwideRankingSource)
+  const disabled = status === "saving" || localStatus === "saving"
+  return <section className="relative z-20 mb-5 flex flex-wrap items-center gap-x-4 gap-y-2" aria-label="全球排行榜來源">
+    <span className="text-sm text-muted">全球排行榜來源 🌐</span>
+    {([["movie", "電影", movie], ["series", "影集", series]] as const).map(([slot, label, value]) =>
+      <label key={slot} className="flex min-w-0 items-center gap-1.5 text-sm">
+        <span className="text-muted">{label}</span>
+        <select aria-label={'全球' + label + '排行榜來源'} className="max-w-[230px] rounded-md bg-surface2 border border-white/10 px-2 py-1 text-sm" value={worldwideRankingValue(value)} disabled={disabled}
+          onChange={e => { void setSource(slot, e.target.value) }}>
+          {WORLDWIDE_RANKING_OPTIONS.map(opt => <option key={opt.id || "jw"} value={opt.id}>{opt.label}</option>)}
+        </select>
+      </label>
+    )}
+    {status === "error" && <span role="alert" className="text-xs text-amber-400">儲存失敗，已保留上次設定</span>}
+  </section>
 }

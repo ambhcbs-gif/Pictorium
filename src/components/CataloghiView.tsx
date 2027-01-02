@@ -317,7 +317,8 @@ export function CataloghiView() {
       return
     }
     const cat = entry.isCustom ? customCatalogs.find((c) => c.id === entry.customBaseId) : undefined
-    navigateToItem(item, cat
+    const regionalChart = entry.id === "pictorium-jw-movies" || entry.id === "pictorium-jw-series"
+    navigateToItem(regionalChart ? { ...item, region: activeRegion.code } : item, cat
       ? effectiveCustomListName(cat, mediaType === "movie" ? "movie" : "tv", catalogRenames)
       : builtinListName(entry.id, slotOf(mediaType)))
   }
@@ -328,7 +329,7 @@ export function CataloghiView() {
     } else if (entry.isStreaming) {
       openGrid(toGridItems(slot.items, (slot.items[0] as { region?: string | null } | undefined)?.region), entry.storedName)
     } else {
-      openGrid(toGridItems(slot.items), entry.name, undefined, { kind: "builtin", id: entry.id })
+      openGrid(toGridItems(slot.items, entry.id === "pictorium-jw-movies" || entry.id === "pictorium-jw-series" ? activeRegion.code : undefined), entry.name, undefined, { kind: "builtin", id: entry.id })
     }
   }
 
@@ -465,7 +466,7 @@ export function CataloghiView() {
         />
       ) : (
       <>
-      <RankingSourceSection />
+      <RankingSourceSection showWorldwide />
 
       <div className="-mx-4 grid gap-6 md:mx-0 md:gap-4">
         {rows.map((group) => (

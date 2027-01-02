@@ -647,6 +647,7 @@ export function buildPreviewUrl(ps: PosterState, bp: BadgeParams, configToken?: 
   // forzato); invalido = assente (legacy, nessun fetch skip).
   const previewRegion = (typeof ps.listRegion === "string" && ps.listRegion.trim().length > 0 ? ps.listRegion.trim() : null) ?? ps.region
   if (previewRegion) params.push(`region=${encodeURIComponent(previewRegion)}`)
+  if (ps.listRegion === "TW" || ps.listRegion === "GLOBAL") params.push(`worldwide=${ps.listRegion === "GLOBAL" ? "1" : "0"}`)
   if (bp.rankingBadges && typeof ps.listRank === "number" && Number.isInteger(ps.listRank) && ps.listRank >= 0 && ps.listRank <= 100) {
     params.push(`rk=${ps.listRank}`)
   }

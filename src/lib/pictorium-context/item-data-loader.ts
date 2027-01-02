@@ -104,7 +104,9 @@ export function createItemDataLoader(editorCtx: PosterEditorCtx, {
         }
       })
     }
-    const regionLangForRank = getRegionDef(editorCtx.defaultRegion).lang
+    const selectedRegionForRank = item.listRegion ?? editorCtx.defaultRegion
+    const regionLangForRank = getRegionDef(selectedRegionForRank).lang
+    const rankScope = item.listRegion === "TW" ? "&worldwide=0" : item.listRegion === "GLOBAL" ? "&worldwide=1" : ""
     // Namespace-aware rank (same Top 20 source as the catalogs): without it
     // the preview badge would always read JustWatch. Errors settle to null
     // via the rejection path below — never a JW substitution. Device config
@@ -115,7 +117,7 @@ export function createItemDataLoader(editorCtx: PosterEditorCtx, {
     const rankConfigParam = localConfigToken ? `&config=${encodeURIComponent(localConfigToken)}` : ""
     const rankUserParam = currentUserId ? `&u=${encodeURIComponent(currentUserId)}` : ""
     if (localConfigTokenStatus !== "pending" && localConfigTokenStatus !== "error") {
-    http<{ rank: number | null }>(`/api/trending/rank?type=${itemType}&id=${itemId}&api_key=${encodeURIComponent(tmdbKey)}&region=${encodeURIComponent(editorCtx.defaultRegion)}&lang=${encodeURIComponent(regionLangForRank)}${rankUserParam}${rankConfigParam}`, { timeout: 15000, signal, cache: "no-store" }).then(
+    http<{ rank: number | null }>(`/api/trending/rank?type=${itemType}&id=${itemId}&api_key=${encodeURIComponent(tmdbKey)}&region=${encodeURIComponent(selectedRegionForRank)}&lang=${encodeURIComponent(regionLangForRank)}${rankScope}${rankUserParam}${rankConfigParam}`, { timeout: 15000, signal, cache: "no-store" }).then(
       (d) => {
         if (!isCurrent()) return
         pending.rank = d?.rank ?? null

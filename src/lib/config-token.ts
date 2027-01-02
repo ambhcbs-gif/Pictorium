@@ -251,6 +251,8 @@ export const configTokenSchema = z.object({
   // enabled state and section compatibility are decided by the resolver.
   rankingSourceMovie: z.string().max(160).optional(),
   rankingSourceSeries: z.string().max(160).optional(),
+  worldwideRankingSourceMovie: z.string().refine(v => ["", "tmdb:worldwide:day", "tmdb:worldwide:week"].includes(v)).optional(),
+  worldwideRankingSourceSeries: z.string().refine(v => ["", "tmdb:worldwide:day", "tmdb:worldwide:week"].includes(v)).optional(),
   // Custom seasonal keywords per theme (user-scoped): extra whole-word/phrase
   // matches for the automatic catalog-name recognition (seasonal-theme.ts).
   // Bounded like the defaults schema; sanitized again at match time.
@@ -333,6 +335,8 @@ export const partialCatalogTokenSchema = z.object({
   streamingSelections: z.array(streamingSelectionSchema).max(200).optional(),
   rankingSourceMovie: z.string().max(160).optional(),
   rankingSourceSeries: z.string().max(160).optional(),
+  worldwideRankingSourceMovie: z.string().refine(v => ["", "tmdb:worldwide:day", "tmdb:worldwide:week"].includes(v)).optional(),
+  worldwideRankingSourceSeries: z.string().refine(v => ["", "tmdb:worldwide:day", "tmdb:worldwide:week"].includes(v)).optional(),
   // Custom seasonal keywords travel in the catalog-only token too:
   // local-only/profileless spaces resolve list themes from the token alone.
   seasonalHalloweenKeywords: z.array(z.string().max(40)).max(20).optional(),

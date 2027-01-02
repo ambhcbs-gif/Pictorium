@@ -7,6 +7,7 @@ import { buildStremioPosterUrl, stremioPosterShape } from "@/lib/stremio-poster-
 import { getOriginFromRequest } from "@/lib/poster-public-url"
 import { resolveEffectiveSeasonalTheme, type SeasonalTheme } from "@/lib/seasonal-theme"
 import { getExplicitCatalogShape, mappingHasBothShapeBases, normalizeCatalogShapeKeys } from "@/lib/catalog-shape"
+import { isWorldwideJwCatalogId } from "@/lib/catalog-definitions"
 import { getCatalogLayout } from "@/lib/catalog-layout"
 import { isPosterMapping, type PosterShape } from "@/lib/types"
 
@@ -234,7 +235,15 @@ export async function buildPosterRowUrls(
       seasonalTheme: effectiveTheme ?? undefined,
     }).toString()
     : posterShape === "landscape" ? poster : undefined
-  return { poster, banner, landscapePoster, posterShape }
+  const markScope = (value: string) => {
+    const worldwide = isWorldwideJwCatalogId(ctx.catalogId)
+    const regional = ctx.catalogId === "pictorium-jw-movies" || ctx.catalogId === "pictorium-jw-series"
+    if (!worldwide && !(regional && ctx.posterRegion === "TW")) return value
+    const url = new URL(value)
+    url.searchParams.set("worldwide", worldwide ? "1" : "0")
+    return url.toString()
+  }
+  return { poster: markScope(poster), banner: markScope(banner), landscapePoster: landscapePoster ? markScope(landscapePoster) : undefined, posterShape }
 }
 
 

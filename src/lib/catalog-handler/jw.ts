@@ -2,6 +2,7 @@ import { getDetails, getDetailsWithExternalIds, type TMDBDetails } from "@/lib/t
 import { streamingRankingCatalogName } from "@/lib/ranking-source"
 import { streamingRankingItemsFromPin } from "@/lib/streaming-ranking"
 import { addonRankingRemainingMs, fetchAddonRanking } from "@/lib/addon-ranking"
+import { customRankingRemainingMs } from "@/lib/custom-ranking"
 import { fetchTop20Ranking } from "@/lib/top20-ranking"
 import { buildNoticeMeta, noticeCatalogId, NOTICE_CUSTOM_RANKING_UNAVAILABLE, NOTICE_CUSTOM_RANKING_UNAVAILABLE_DESCRIPTION, NOTICE_CUSTOM_RANKING_UNAVAILABLE_TITLE } from "@/lib/notice-meta"
 import { getOriginFromRequest } from "@/lib/poster-public-url"
@@ -179,6 +180,10 @@ export async function jwCatalog(ctx: BranchContext): Promise<Response | BranchRe
           tvdbKey,
           userId: scopedUser,
         })
+      if (rankingSource.kind === "custom" && rankingCustom?.url.startsWith("tmdb:worldwide:")) {
+        const remaining = customRankingRemainingMs({ custom: rankingCustom, slot: stType, apiKey, mdblistKey, tvdbKey, userId: scopedUser })
+        addonRankingExpiresAt = Date.now() + (remaining ?? 0)
+      }
       if (ranking.status === "error") {
         log.debug("Top 20 ranking unavailable", { catalogId, status: ranking.errorStatus })
         return catalogResponse({

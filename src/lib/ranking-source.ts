@@ -103,6 +103,40 @@ export interface RankingSelection {
   readonly streamingSelections?: readonly GenericStreamingSelectionInput[] | null
   readonly rankingSourceMovie?: string | null
   readonly rankingSourceSeries?: string | null
+  readonly worldwideRankingSourceMovie?: string | null
+  readonly worldwideRankingSourceSeries?: string | null
+}
+
+export const WORLDWIDE_RANKING_OPTIONS = [
+  { id: "", label: "JustWatch — 全球串流排行榜" },
+  { id: "tmdb:worldwide:day", label: "TMDB — 全球熱門（今日）" },
+  { id: "tmdb:worldwide:week", label: "TMDB — 全球熱門（本週）" },
+] as const
+
+export function worldwideRankingValue(value: unknown): string {
+  return WORLDWIDE_RANKING_OPTIONS.some(option => option.id === value) ? String(value) : ""
+}
+
+export function resolveWorldwideRankingSource(selection: RankingSelection, slot: RankingSlot): RankingSource {
+  const raw = worldwideRankingValue(slot === "movie" ? selection.worldwideRankingSourceMovie : selection.worldwideRankingSourceSeries)
+  return raw ? { kind: "custom", customId: `builtin:${raw}:${slot}` } : { kind: "justwatch", mode: "charts" }
+}
+
+/** Only fixed internal ids; these sources are not editable user catalog records. */
+export function worldwideTmdbRankingCatalog(id: string): CustomCatalogConfig | undefined {
+  const match = /^builtin:tmdb:worldwide:(day|week):(movie|series)$/.exec(id)
+  if (!match) return undefined
+  return { id, name: match[1] === "day" ? "TMDB 全球熱門（今日）" : "TMDB 全球熱門（本週）", type: match[2] as RankingSlot, url: `tmdb:worldwide:${match[1]}:${match[2]}` }
+}
+
+export function prefersWorldwideRank(region: string, scope?: string | null): boolean {
+  return scope === "1" || (scope !== "0" && region === "TW")
+}
+
+export function resolveScopedRankingSource(selection: RankingSelection, slot: RankingSlot, region: string, explicitWorldwide = false): RankingSource {
+  return region === "GLOBAL" && (explicitWorldwide || selection.worldwideRankingSourceMovie !== undefined || selection.worldwideRankingSourceSeries !== undefined)
+    ? resolveWorldwideRankingSource(selection, slot)
+    : resolveRankingSource(selection, slot)
 }
 
 function selectionForSlot(selection: RankingSelection, slot: RankingSlot): string | null {

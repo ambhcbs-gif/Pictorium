@@ -1450,6 +1450,10 @@ export interface TMDBTrendingItem {
   id: number
   media_type: string
   popularity: number
+  title?: string | null
+  name?: string | null
+  release_date?: string | null
+  first_air_date?: string | null
 }
 
 export interface TMDBTrendingResponse {
@@ -1459,8 +1463,8 @@ export interface TMDBTrendingResponse {
   total_results: number
 }
 
-export async function getTrending(mediaType: "movie" | "tv", timeWindow: "day" | "week" = "day", apiKey?: string, page = 1): Promise<TMDBTrendingResponse> {
-  const data = await tmdbFetch(`/trending/${mediaType}/${timeWindow}?language=it-IT&page=${page}`, apiKey)
+export async function getTrending(mediaType: "movie" | "tv", timeWindow: "day" | "week" = "day", apiKey?: string, page = 1, language = "it-IT", signal?: AbortSignal): Promise<TMDBTrendingResponse> {
+  const data = await tmdbFetch(`/trending/${mediaType}/${timeWindow}?language=${encodeURIComponent(language)}&page=${page}`, apiKey, signal)
   return parseTmdb<TMDBTrendingResponse>("trending", tmdbTrendingResponseSchema, data)
 }
 

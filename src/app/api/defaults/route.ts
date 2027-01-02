@@ -372,6 +372,8 @@ const defaultsSchema = z.object({
   // reference an imported Top 10 list, not only a custom id (64).
   rankingSourceMovie: z.string().max(160).optional(),
   rankingSourceSeries: z.string().max(160).optional(),
+  worldwideRankingSourceMovie: z.string().refine(v => ["", "tmdb:worldwide:day", "tmdb:worldwide:week"].includes(v)).optional(),
+  worldwideRankingSourceSeries: z.string().refine(v => ["", "tmdb:worldwide:day", "tmdb:worldwide:week"].includes(v)).optional(),
   disabledCatalogIds: z.array(z.string().max(80)).optional(),
   homeDisabledCatalogIds: z.array(z.string().max(80)).optional(),
   catalogOrder: z.array(z.string().max(80)).optional(),

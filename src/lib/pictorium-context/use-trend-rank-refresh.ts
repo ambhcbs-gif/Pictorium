@@ -51,11 +51,13 @@ export function useTrendRankRefresh({
     }
     const gen = ++rankRefreshRef.current
     const fired = { gen, key: `${item.media_type}:${item.id}`, user: currentUserId }
-    const regionLang = getRegionDef(defaultRegion).lang
+    const selectedRegion = item.listRegion ?? defaultRegion
+    const regionLang = getRegionDef(selectedRegion).lang
+    const scope = item.listRegion === "TW" ? "&worldwide=0" : item.listRegion === "GLOBAL" ? "&worldwide=1" : ""
     const userParam = currentUserId ? `&u=${encodeURIComponent(currentUserId)}` : ""
     const configParam = localConfigToken ? `&config=${encodeURIComponent(localConfigToken)}` : ""
     http<{ rank: number | null }>(
-      `/api/trending/rank?type=${item.media_type}&id=${item.id}&api_key=${encodeURIComponent(tmdbKey)}&region=${encodeURIComponent(defaultRegion)}&lang=${encodeURIComponent(regionLang)}${userParam}${configParam}`,
+      `/api/trending/rank?type=${item.media_type}&id=${item.id}&api_key=${encodeURIComponent(tmdbKey)}&region=${encodeURIComponent(selectedRegion)}&lang=${encodeURIComponent(regionLang)}${scope}${userParam}${configParam}`,
       { timeout: 15000, cache: "no-store" },
     ).then(
       (d) => {

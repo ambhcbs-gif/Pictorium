@@ -366,6 +366,11 @@ export interface PictoriumCtx {
   /** Raw Top 20 source ids (`""` = explicit JustWatch); resolved via the pure resolver. */
   rankingSourceMovie: string
   rankingSourceSeries: string
+  worldwideRankingSourceMovie: string
+  worldwideRankingSourceSeries: string
+  worldwideRankingSourceStatus: import("./useRankingSources").RankingSourceStatus
+  setWorldwideRankingSource: (slot: "movie" | "series", id: string) => Promise<boolean>
+  worldwideRankSourceNonce: number
   rankingSourceStatus: import("./useRankingSources").RankingSourceStatus
   setRankingSource: (slot: "movie" | "series", id: string) => Promise<boolean>
   /** Bumped on every successful ranking save: rank consumers refetch. */

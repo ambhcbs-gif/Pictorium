@@ -4,6 +4,7 @@ import { useState, useCallback, useEffect, useRef } from "react"
 import { userFetch } from "./http"
 import { shouldSkipServerSync } from "./guest-guard"
 import { t } from "./i18n"
+import { worldwideRankingValue } from "./ranking-source"
 
 export const RANKING_SOURCE_MOVIE_KEY = "pictorium_ranking_source_movie"
 export const RANKING_SOURCE_SERIES_KEY = "pictorium_ranking_source_series"
@@ -25,7 +26,13 @@ function sanitizeSelection(value: unknown): string | null {
 export function useRankingSources(
   safeGetItem: (key: string) => string | null,
   safeSetItem: (key: string, val: string) => void,
+  scope: "regional" | "worldwide" = "regional",
 ) {
+  const worldwide = scope === "worldwide"
+  const movieKey = worldwide ? "pictorium_worldwide_ranking_source_movie" : RANKING_SOURCE_MOVIE_KEY
+  const seriesKey = worldwide ? "pictorium_worldwide_ranking_source_series" : RANKING_SOURCE_SERIES_KEY
+  const movieField = worldwide ? "worldwideRankingSourceMovie" : "rankingSourceMovie"
+  const seriesField = worldwide ? "worldwideRankingSourceSeries" : "rankingSourceSeries"
   const [rankingSourceMovie, setRankingSourceMovieState] = useState("")
   const [rankingSourceSeries, setRankingSourceSeriesState] = useState("")
   const [rankingSourceStatus, setRankingSourceStatus] = useState<RankingSourceStatus>("idle")
@@ -71,10 +78,11 @@ export function useRankingSources(
   // and offline devices keep working through the config token (see below).
   useEffect(() => {
     const gen = genRef.current
-    const localMovie = safeGetItem(RANKING_SOURCE_MOVIE_KEY)
-    const localSeries = safeGetItem(RANKING_SOURCE_SERIES_KEY)
-    const cleanMovie = localMovie !== null ? sanitizeSelection(localMovie) : null
-    const cleanSeries = localSeries !== null ? sanitizeSelection(localSeries) : null
+    const localMovie = safeGetItem(movieKey)
+    const localSeries = safeGetItem(seriesKey)
+    const cleanForScope = (value: unknown) => value == null ? null : worldwide ? worldwideRankingValue(value) : sanitizeSelection(value)
+    const cleanMovie = cleanForScope(localMovie)
+    const cleanSeries = cleanForScope(localSeries)
     const startMovie = cleanMovie ?? ""
     const startSeries = cleanSeries ?? ""
     setRankingSourceMovieState(startMovie)
@@ -89,8 +97,8 @@ export function useRankingSources(
       .then((data) => {
         // Late GET guard: a user pick started after this fetch must win.
         if (!data || genRef.current !== gen) return
-        const serverMovie = sanitizeSelection(data.rankingSourceMovie)
-        const serverSeries = sanitizeSelection(data.rankingSourceSeries)
+        const serverMovie = cleanForScope(data[movieField])
+        const serverSeries = cleanForScope(data[seriesField])
         // Server-effective confirmation FIRST (even when silent): a reachable
         // GET pins both slots — an absent field resolves to JustWatch charts
         // on the server, never to the device-local fallback — without a
@@ -102,24 +110,24 @@ export function useRankingSources(
         serverKnownRef.current = { movie: true, series: true }
         if (serverMovie === null && serverSeries === null) return
         const next = {
-          movie: serverMovie !== null ? serverMovie : (safeGetItem(RANKING_SOURCE_MOVIE_KEY) ?? ""),
-          series: serverSeries !== null ? serverSeries : (safeGetItem(RANKING_SOURCE_SERIES_KEY) ?? ""),
+          movie: serverMovie !== null ? serverMovie : (safeGetItem(movieKey) ?? ""),
+          series: serverSeries !== null ? serverSeries : (safeGetItem(seriesKey) ?? ""),
         }
         const cleanNext = {
-          movie: sanitizeSelection(next.movie) ?? "",
-          series: sanitizeSelection(next.series) ?? "",
+          movie: cleanForScope(next.movie) ?? "",
+          series: cleanForScope(next.series) ?? "",
         }
         setRankingSourceMovieState(cleanNext.movie)
         setRankingSourceSeriesState(cleanNext.series)
-        safeSetItem(RANKING_SOURCE_MOVIE_KEY, cleanNext.movie)
-        safeSetItem(RANKING_SOURCE_SERIES_KEY, cleanNext.series)
+        safeSetItem(movieKey, cleanNext.movie)
+        safeSetItem(seriesKey, cleanNext.series)
         latestRef.current = cleanNext
         savedRef.current = cleanNext
         // The local mirror follows what was just written to storage.
         localWrittenRef.current = { ...cleanNext }
       })
       .catch(() => {})
-  }, [safeGetItem, safeSetItem])
+  }, [safeGetItem, safeSetItem, movieKey, seriesKey, movieField, seriesField, worldwide])
 
   /**
    * Saves the Top 20 source for one slot. Optimistic locally, reverted on
@@ -132,7 +140,7 @@ export function useRankingSources(
    * completion flips ready/error and bumps the nonce.
    */
   const setRankingSource = useCallback(async (slot: RankingSlotKey, id: string): Promise<boolean> => {
-    const clean = sanitizeSelection(id) ?? ""
+    const clean = worldwide ? worldwideRankingValue(id) : sanitizeSelection(id) ?? ""
     genRef.current += 1
     const callId = ++callSeqRef.current
     // Call-time intent snapshot: queued PUTs each persist what their caller
@@ -144,8 +152,8 @@ export function useRankingSources(
     latestRef.current = intent
     setRankingSourceMovieState(intent.movie)
     setRankingSourceSeriesState(intent.series)
-    safeSetItem(RANKING_SOURCE_MOVIE_KEY, intent.movie)
-    safeSetItem(RANKING_SOURCE_SERIES_KEY, intent.series)
+    safeSetItem(movieKey, intent.movie)
+    safeSetItem(seriesKey, intent.series)
     setRankingSourceStatus("saving")
     // Serialize PUTs in arrival order like useCustomCatalogs: a slow PUT
     // must not land after a newer one. The link never rejects (outcome
@@ -183,8 +191,8 @@ export function useRankingSources(
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              rankingSourceMovie: intent.movie,
-              rankingSourceSeries: intent.series,
+              [movieField]: intent.movie,
+              [seriesField]: intent.series,
             }),
             signal: AbortSignal.timeout(15000),
           })
@@ -235,12 +243,12 @@ export function useRankingSources(
       localWrittenRef.current = { ...prev }
       setRankingSourceMovieState(prev.movie)
       setRankingSourceSeriesState(prev.series)
-      safeSetItem(RANKING_SOURCE_MOVIE_KEY, prev.movie)
-      safeSetItem(RANKING_SOURCE_SERIES_KEY, prev.series)
+      safeSetItem(movieKey, prev.movie)
+      safeSetItem(seriesKey, prev.series)
       setRankingSourceStatus("error")
     }
     return false
-  }, [safeSetItem])
+  }, [safeSetItem, movieKey, seriesKey, movieField, seriesField, worldwide])
 
   return {
     rankingSourceMovie,

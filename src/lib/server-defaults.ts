@@ -453,6 +453,8 @@ export interface ServerDefaults extends BadgeGeometryFields<number, number | nul
    */
   rankingSourceMovie?: string
   rankingSourceSeries?: string
+  worldwideRankingSourceMovie?: string
+  worldwideRankingSourceSeries?: string
   disabledCatalogIds?: string[]
   homeDisabledCatalogIds?: string[]
   catalogOrder?: string[]
@@ -553,6 +555,8 @@ const CATALOG_ONLY_DEFAULTS = [
   "streamingSelections",
   "rankingSourceMovie",
   "rankingSourceSeries",
+  "worldwideRankingSourceMovie",
+  "worldwideRankingSourceSeries",
   "disabledCatalogIds",
   "homeDisabledCatalogIds",
   "catalogOrder",

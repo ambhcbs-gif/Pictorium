@@ -70,7 +70,7 @@ export function chartFamilyForCatalogRequest(
   // differs.
   const streaming = parseStreamingCatalogId(catalogId)
   if (streaming) return `stream:${streaming.service}:${stType}`
-  if (isWorldwideJwCatalogId(catalogId)) return stType === "all" ? null : `jw:${stType}:charts`
+  if (isWorldwideJwCatalogId(catalogId)) return stType !== "all" && rankingSource.kind === "justwatch" ? `jw:${stType}:charts` : null
   if (catalogId === "pictorium-jw-movies" || catalogId === "pictorium-jw-series") {
     if (rankingSource.kind !== "justwatch") return null
     const mode = (rankingSource as { mode?: string }).mode ?? "charts"

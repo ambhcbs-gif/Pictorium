@@ -188,7 +188,7 @@ async function servePoster(req: NextRequest, params: Promise<RouteParams>, serve
   served.neutralThumbnail = neutralSample && hardenedParams.get(NEUTRAL_SAMPLE_FLAG) === NEUTRAL_SAMPLE_VALUE
   // Preflight ranking (ranking-preflight.ts): snapshot rank pre-cache riusato dal render.
   const {
-    rankingSourcePre, rankingCustomPre, streamingRankPre, needTrendFetch, needAnimeFetch, animeListKey,
+    rankRegion, rankingSourcePre, rankingCustomPre, streamingRankPre, needTrendFetch, needAnimeFetch, animeListKey,
     animeKeyUsed, jwFamily, chartAnimeFamily, addonRankingInput, trendRankLive, animeRankLive,
     trendSnapshotPin, animeSnapshotPin, streamingSnapshotPin, preTrendRank, preAnimeRank, preflightMs,
   } = await runRankingPreflight({
@@ -656,7 +656,7 @@ async function servePoster(req: NextRequest, params: Promise<RouteParams>, serve
     // > rank live da fonte selezionata. `rk=0` = unranked esplicito (sopprime
     // il badge, mai fallback al live). `rk` invalido = assente (legacy).
     const qRank = hardenedParams.get("rank")
-    const qLabel = hardenedParams.get("label")
+    const qLabel = hardenedParams.get("label") ?? (rankingCustomPre?.url.startsWith("tmdb:worldwide:week:") && preTrendRank ? "WEEK" : null)
     const finalRank = resolveFinalRankWithListContext(qRank, hardenedParams.get("rk"), rankingRank)
 
     // Fase 6 (observability): fine della fase fetch (mapping/defaults + TMDB +
@@ -802,7 +802,7 @@ async function servePoster(req: NextRequest, params: Promise<RouteParams>, serve
     // Task D — freshness cap dai fatti volatili consumati (vedi freshness.ts).
     const factCap = resolveFactCap({
       mediaType, tmdbId, posterRegion, t, scopedUser, effTmdbKey, effMdblistKey, effTvdbKey,
-      rankingEnabled, preRelease: mediaType === "movie", preDigital, preJw, rankingSourcePre, rankingCustomPre, streamingRankPre,
+      rankingEnabled, preRelease: mediaType === "movie", preDigital, preJw, rankRegion, rankingSourcePre, rankingCustomPre, streamingRankPre,
       needTrendFetch, needAnimeFetch, trendRankLive, animeRankLive, preTrendRank, preAnimeRank,
       trendSnapshotPin, animeSnapshotPin, streamingSnapshotPin, jwFamily, chartAnimeFamily, animeListKey,
       animeKeyUsed, addonRankingInput, cacheKey, dynamicPoster, dynamicCutTtlMs,

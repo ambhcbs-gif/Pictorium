@@ -8,8 +8,8 @@ import { fetchCustomRankingTop20, findRankingCustomCatalog } from "@/lib/custom-
 import { createLogger } from "@/lib/logger"
 import { getOriginFromRequest } from "@/lib/poster-public-url"
 import { rankTrendFromPin } from "@/lib/rank-trend-label"
-import { resolveRankingSource } from "@/lib/ranking-source"
-import { GLOBAL_REGION_CODE, type RegionDef } from "@/lib/regions"
+import { resolveScopedRankingSource, prefersWorldwideRank } from "@/lib/ranking-source"
+import { GLOBAL_REGION_CODE, GLOBAL_REGION, type RegionDef } from "@/lib/regions"
 import type { ServerDefaults } from "@/lib/server-defaults"
 import { streamingRankingCoordinates, streamingRankingItemsFromPin } from "@/lib/streaming-ranking"
 
@@ -54,6 +54,7 @@ export interface RankUrlContext {
   readonly apiKey?: string
   readonly mdblistKey?: string
   readonly tvdbKey?: string
+  readonly worldwide?: boolean
 }
 
 type Slot = "movie" | "series"
@@ -111,8 +112,12 @@ async function trendRanks(ctx: RankUrlContext, slot: Slot, signal: AbortSignal):
     streamingSelections: ctx.userConfig?.streamingSelections ?? ctx.defaults.streamingSelections,
     rankingSourceMovie: ctx.userConfig?.rankingSourceMovie ?? ctx.defaults.rankingSourceMovie,
     rankingSourceSeries: ctx.userConfig?.rankingSourceSeries ?? ctx.defaults.rankingSourceSeries,
+    worldwideRankingSourceMovie: ctx.userConfig?.worldwideRankingSourceMovie ?? ctx.defaults.worldwideRankingSourceMovie,
+    worldwideRankingSourceSeries: ctx.userConfig?.worldwideRankingSourceSeries ?? ctx.defaults.worldwideRankingSourceSeries,
   }
-  const source = resolveRankingSource(selection, slot)
+  const world = ctx.worldwide ?? prefersWorldwideRank(ctx.region.code)
+  const rankRegion = world ? GLOBAL_REGION : ctx.region
+  const source = resolveScopedRankingSource(selection, slot, rankRegion.code, world)
   if (source.kind === "streaming") {
     const coords = streamingRankingCoordinates(source.catalogId)
     if (!coords) return {}
@@ -139,9 +144,9 @@ async function trendRanks(ctx: RankUrlContext, slot: Slot, signal: AbortSignal):
   }
   const mode = source.mode === "popular" || source.mode === "trending" ? source.mode : "charts"
   // Unsupported pair: the poster paints no rank either.
-  if (mode !== "charts" && ctx.region.code === GLOBAL_REGION_CODE) return { trend: new Map() }
+  if (mode !== "charts" && rankRegion.code === GLOBAL_REGION_CODE) return { trend: new Map() }
   const family = `jw:${slot}:${mode}`
-  const pin = await currentPin({ regionCode: ctx.region.code, regionLang: ctx.region.lang, family })
+  const pin = await currentPin({ regionCode: rankRegion.code, regionLang: rankRegion.lang, family })
   return pin.snapshot ? { trend: topRanks(pin.snapshot.rows), trendPin: pin, trendStale: staleSlot(pin, family) } : {}
 }
 

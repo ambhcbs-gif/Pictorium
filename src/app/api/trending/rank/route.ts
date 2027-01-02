@@ -6,10 +6,10 @@ import { touchUserActivity } from "@/lib/user-activity"
 import { getScopedUserId, userExists } from "@/lib/user-auth"
 import { decodeConfig } from "@/lib/config-token"
 import { resolveUserApiKeys } from "@/lib/tmdb"
-import { resolveRankingSource, type RankingSlot } from "@/lib/ranking-source"
+import { resolveScopedRankingSource, prefersWorldwideRank, type RankingSlot } from "@/lib/ranking-source"
 import { customCatalogSortFragment } from "@/lib/types"
 import { detectCatalogProvider } from "@/lib/catalog-provider-detect"
-import { fetchCustomRankingTop20, findRankingCustomCatalog } from "@/lib/custom-ranking"
+import { fetchCustomRankingTop20, findRankingCustomCatalog, customRankingRemainingMs } from "@/lib/custom-ranking"
 import { streamingRankingCoordinates, streamingRankingItemsFromPin } from "@/lib/streaming-ranking"
 import { addonRankingRemainingMs, addonRankingSourceKey, fetchAddonRanking } from "@/lib/addon-ranking"
 import { rateLimit, rateLimitKey, rateLimitResponse } from "@/lib/rate-limit"
@@ -76,14 +76,23 @@ export async function GET(req: NextRequest) {
   const tokenConfig = configParam ? decodeConfig(configParam) : null
   const namespaceDefaults = scopedUser ? await getServerDefaultsForUser(scopedUser) : getServerDefaults()
   const slot: RankingSlot = rawType === "movie" ? "movie" : "series"
-  const rankingSource = resolveRankingSource(
+  // Regione classifica: `?region=`/`?country=` > `?lang=` > default server > IT.
+  const qRegion = parseRegion(req.nextUrl.searchParams.get("region") ?? req.nextUrl.searchParams.get("country"))
+  const qLang = req.nextUrl.searchParams.get("lang")
+  const langRegion = qLang ? (parseRegion(qLang) ?? defaultRegionForLang(qLang)) : null
+  const baseRegion = getRegionDef(qRegion ?? langRegion ?? normalizeRegion(namespaceDefaults.region))
+  const worldRank = prefersWorldwideRank(baseRegion.code, req.nextUrl.searchParams.get("worldwide"))
+  const region = worldRank ? getRegionDef("GLOBAL") : baseRegion
+  const rankingSource = resolveScopedRankingSource(
     {
       customCatalogs: tokenConfig?.customCatalogs ?? namespaceDefaults.customCatalogs,
       streamingSelections: tokenConfig?.streamingSelections ?? namespaceDefaults.streamingSelections,
       rankingSourceMovie: tokenConfig?.rankingSourceMovie ?? namespaceDefaults.rankingSourceMovie,
       rankingSourceSeries: tokenConfig?.rankingSourceSeries ?? namespaceDefaults.rankingSourceSeries,
+      worldwideRankingSourceMovie: tokenConfig?.worldwideRankingSourceMovie ?? namespaceDefaults.worldwideRankingSourceMovie,
+      worldwideRankingSourceSeries: tokenConfig?.worldwideRankingSourceSeries ?? namespaceDefaults.worldwideRankingSourceSeries,
     },
-    slot,
+    slot, region.code, worldRank,
   )
   const rankingCustom = rankingSource.kind === "custom" || rankingSource.kind === "addon"
     ? findRankingCustomCatalog(
@@ -91,11 +100,7 @@ export async function GET(req: NextRequest) {
         rankingSource.customId,
       )
     : undefined
-  // Regione classifica: `?region=`/`?country=` > `?lang=` > default server > IT.
-  const qRegion = parseRegion(req.nextUrl.searchParams.get("region") ?? req.nextUrl.searchParams.get("country"))
-  const qLang = req.nextUrl.searchParams.get("lang")
-  const langRegion = qLang ? (parseRegion(qLang) ?? defaultRegionForLang(qLang)) : null
-  const region = getRegionDef(qRegion ?? langRegion ?? normalizeRegion(namespaceDefaults.region))
+
 
   // Custom-driven rank: always the list Top-20 window (`first` stays a JW
   // contract and does not apply here); the key isolates per selection,
@@ -151,7 +156,8 @@ export async function GET(req: NextRequest) {
     const idx = ranking.items.findIndex((r) => r.tmdbId === id)
     if (idx >= 0) {
       const body = { rank: idx + 1, period: "custom", top: 20 }
-      cacheSet(cacheKey, body, ["rank", "custom_catalogs"])
+      const ttl = rankingCustom.url.startsWith("tmdb:worldwide:") ? customRankingRemainingMs({ custom: rankingCustom, slot, apiKey: resolvedKeys.tmdb.key, mdblistKey: resolvedKeys.mdblist.key, tvdbKey: resolvedKeys.tvdb.key, userId: scopedUser }) : undefined
+      if (ttl === undefined || (ttl !== null && ttl > 0)) cacheSet(cacheKey, body, ["rank", "custom_catalogs"], ttl ?? undefined)
       return Response.json(body, { headers })
     }
     const body = { rank: null, top: 20 }

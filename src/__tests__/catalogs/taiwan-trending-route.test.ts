@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { gunzipSync } from "node:zlib"
 import { NextRequest } from "next/server"
+import { getServerDefaults } from "@/lib/server-defaults"
 import { GET } from "@/app/api/tmdb/trending/route"
+import { GET as GET_RANK } from "@/app/api/trending/rank/route"
 import { cacheClear } from "@/lib/cache"
 import { __clearTMDBCache } from "@/lib/tmdb"
 import { __resetJWRankingsCache } from "@/lib/justwatch"
@@ -14,6 +16,7 @@ vi.mock("@/lib/server-defaults", async (importOriginal) => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.mocked(getServerDefaults).mockReturnValue({ region: "TW" })
   cacheClear()
   __clearTMDBCache()
   __resetJWRankingsCache()
@@ -21,6 +24,42 @@ afterEach(() => {
 })
 
 describe("Taiwan trending user-facing route", () => {
+  it("reads independent worldwide TMDB day/week sources while Taiwan remains JustWatch", async () => {
+    vi.mocked(getServerDefaults).mockReturnValue({ region: "TW", worldwideRankingSourceMovie: "tmdb:worldwide:week", worldwideRankingSourceSeries: "tmdb:worldwide:day" })
+    const requests: string[] = []
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input)
+      requests.push(url)
+      if (url.includes("apis.justwatch.com")) {
+        const variables = JSON.parse(String(init?.body)).variables
+        expect(variables.countryStreamingCharts).toBe("TW")
+        const id = variables.filter.objectType === "SHOW" ? 4111 : 4222
+        return Response.json({data:{streamingCharts:{edges:[{streamingChartInfo:{rank:1},node:{content:{title:"TW",externalIds:{tmdbId:id}}}}]}}})
+      }
+      if (url.includes("api.themoviedb.org")) {
+        const pathname = new URL(url).pathname
+        if (pathname.includes("/trending/movie/week")) return Response.json({results:[{id:5001,title:"全球電影"}]})
+        if (pathname.includes("/trending/tv/day")) return Response.json({results:[{id:5002,name:"全球影集"}]})
+        const id = Number(pathname.match(/\/(movie|tv)\/(\d+)/)?.[2])
+        return Response.json({id,title:"片名",name:"影集",poster_path:"/p.jpg",genres:[]})
+      }
+      throw new Error("Unexpected URL")
+    })
+    const global = await GET(new NextRequest("http://localhost/api/tmdb/trending?worldwide=1&country=GLOBAL&api_key=testkey"))
+    const result = await global.json()
+    expect(result.movies).toMatchObject([{id:5001,rank:1}])
+    expect(result.tv).toMatchObject([{id:5002,rank:1}])
+    expect(requests.some(u=>u.includes("apis.justwatch.com"))).toBe(false)
+    const regional = await GET(new NextRequest("http://localhost/api/tmdb/trending?country=TW&api_key=testkey"))
+    const tw = await regional.json()
+    expect(tw.movies).toMatchObject([{id:4222,rank:1}])
+    expect(tw.tv).toMatchObject([{id:4111,rank:1}])
+    const rank = async (id: number, scope = "") => (await GET_RANK(new NextRequest(`http://localhost/api/trending/rank?type=movie&id=${id}&region=TW&api_key=testkey${scope}`))).json()
+    expect(await rank(5001)).toMatchObject({rank:1})
+    expect(await rank(4222, "&worldwide=0")).toMatchObject({rank:1})
+    expect(await rank(4222)).toMatchObject({rank:null})
+    expect(await rank(5001, "&worldwide=0")).toMatchObject({rank:null})
+  })
   it.each([
     { worldwide: false, country: "TW" },
     { worldwide: true, country: null },

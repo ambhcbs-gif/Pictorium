@@ -40,8 +40,8 @@ import {
   fetchUnifiedCatalogResult,
   type CatalogFetchStatus,
 } from "./custom-catalog-providers"
-import { filterRankingItemsBySlot, type RankingSlot } from "./ranking-source"
-import { tmdbFindByImdb, tmdbFindByTvdb } from "./tmdb"
+import { filterRankingItemsBySlot, worldwideTmdbRankingCatalog, type RankingSlot } from "./ranking-source"
+import { tmdbFindByImdb, tmdbFindByTvdb, getTrending } from "./tmdb"
 import type { CustomCatalogConfig } from "./types"
 
 const log = createLogger("custom-ranking")
@@ -138,7 +138,7 @@ export function findRankingCustomCatalog(
   customCatalogs: readonly CustomCatalogConfig[] | undefined,
   customId: string,
 ): CustomCatalogConfig | undefined {
-  return customCatalogs?.find((c) => c.id === customId)
+  return worldwideTmdbRankingCatalog(customId) ?? customCatalogs?.find((c) => c.id === customId)
 }
 
 function hashFragment(value: string | undefined): string {
@@ -281,6 +281,25 @@ async function resolveOne(
 
 async function resolveTop20(input: FetchCustomRankingInput): Promise<CustomRankingResult> {
   const mediaType = input.slot === "movie" ? "movie" : "tv"
+  const globalTmdb = /^tmdb:worldwide:(day|week):(movie|series)$/.exec(input.custom.url)
+  if (globalTmdb) {
+    if (globalTmdb[2] !== input.slot) return { status: "unsupported", items: [] }
+    if (!input.apiKey) return { status: "key_missing", items: [] }
+    try {
+      const data = await getTrending(mediaType, globalTmdb[1] as "day" | "week", input.apiKey, 1, "zh-TW", input.signal)
+      const seen = new Set<number>()
+      const items = data.results.filter(row => Number.isSafeInteger(row.id) && row.id > 0 && !seen.has(row.id) && (seen.add(row.id), true))
+        .slice(0, CUSTOM_RANKING_TOP_N).map(row => ({
+          tmdbId: row.id, imdb: "", title: row.title || row.name || "",
+          year: Number((row.release_date || row.first_air_date || "").slice(0, 4)) || 0,
+        }))
+      if (items.length) cacheSet(rankingCacheKey(input), items, RANKING_CACHE_TAGS, RANKING_CACHE_TTL_MS)
+      return { status: items.length ? "ok" : "empty", items }
+    } catch {
+      throwIfAborted(input.signal)
+      return { status: "unavailable", items: [] }
+    }
+  }
   // Auth/namespace isolation rides on the unified fetch cache key (hashed
   // request keys, dataset id and user id): two namespaces never collide.
   // The initial provider fetch races the caller deadline instead of holding

@@ -245,6 +245,13 @@ export function usePictorium(): PictoriumCtx {
     setRankingSource,
     rankSourceNonce,
   } = useRankingSources(safeGetItem, safeSetItem)
+  const {
+    rankingSourceMovie: worldwideRankingSourceMovie,
+    rankingSourceSeries: worldwideRankingSourceSeries,
+    rankingSourceStatus: worldwideRankingSourceStatus,
+    setRankingSource: setWorldwideRankingSource,
+    rankSourceNonce: worldwideRankSourceNonce,
+  } = useRankingSources(safeGetItem, safeSetItem, "worldwide")
 
   // Language of the title artwork (logos, printed titles), shared with the renderer.
   const savedTitleLang = editorCtx.defaultTitleLang
@@ -255,7 +262,7 @@ export function usePictorium(): PictoriumCtx {
   // so a cleared device wins over the namespace fill (same absent-vs-explicit
   // boundary as the space-wide exclusions below).
   const { token: localConfigToken, status: localConfigTokenStatus } =
-    useLocalConfigToken({ customCatalogs, rankingSourceMovie, rankingSourceSeries, catalogShapes, catalogLayouts, catalogShowEmojis, hideUnreleasedMovies, seasonalHalloweenKeywords, seasonalChristmasKeywords, disabledContentTags: editorCtx.defaultDisabledContentTags, disabledNetworks: editorCtx.defaultDisabledNetworks, watchProviders: editorCtx.defaultWatchProviders, watchRegion: editorCtx.defaultWatchRegion, preRegion2: editorCtx.defaultPreRegion2, lang, titleLang: editorCtx.defaultTitleLang, ...(streamingSelections !== undefined ? { streamingSelections } : {}) })
+    useLocalConfigToken({ customCatalogs, rankingSourceMovie, rankingSourceSeries, worldwideRankingSourceMovie, worldwideRankingSourceSeries, catalogShapes, catalogLayouts, catalogShowEmojis, hideUnreleasedMovies, seasonalHalloweenKeywords, seasonalChristmasKeywords, disabledContentTags: editorCtx.defaultDisabledContentTags, disabledNetworks: editorCtx.defaultDisabledNetworks, watchProviders: editorCtx.defaultWatchProviders, watchRegion: editorCtx.defaultWatchRegion, preRegion2: editorCtx.defaultPreRegion2, lang, titleLang: editorCtx.defaultTitleLang, ...(streamingSelections !== undefined ? { streamingSelections } : {}) })
 
   const trending = useTrending(tmdbKey, mdblistApiKey, editorCtx.defaultRegion, serverHasTmdbKey, {
     movieSource: rankingSourceMovie,
@@ -587,7 +594,7 @@ export function usePictorium(): PictoriumCtx {
 
   const refreshCurrentRank = useTrendRankRefresh({
     selected: navigation.selected, tmdbKey, serverHasTmdbKey, defaultRegion: editorCtx.defaultRegion,
-    currentUserId, localConfigToken, localConfigTokenStatus, setTrendRank, catalogsSyncNonce, rankSourceNonce,
+    currentUserId, localConfigToken, localConfigTokenStatus, setTrendRank, catalogsSyncNonce, rankSourceNonce: rankSourceNonce + worldwideRankSourceNonce,
   })
 
   const { removeCustomCatalog, resetDefaultLists } = useCatalogResets({
@@ -958,6 +965,7 @@ export function usePictorium(): PictoriumCtx {
     removeStreamingSelection, removeStreamingSelections, removeCustomCatalogs, toggleStreamingSelection,
     toggleStreamingSection,
     rankingSourceMovie, rankingSourceSeries, rankingSourceStatus, setRankingSource, rankSourceNonce, refreshCurrentRank,
+    worldwideRankingSourceMovie, worldwideRankingSourceSeries, worldwideRankingSourceStatus, setWorldwideRankingSource, worldwideRankSourceNonce,
     localConfigToken, localConfigTokenStatus,
     t,
   // eslint-disable-next-line react-hooks/exhaustive-deps -- context value deps intentionally stable to prevent re-render cascades
@@ -990,7 +998,7 @@ export function usePictorium(): PictoriumCtx {
     customCatalogs, disabledCatalogIds, homeDisabledCatalogIds, catalogOrder, catalogRenames, catalogShapes, catalogLayouts,
     catalogShowEmojis, hideUnreleasedMovies, seasonalHalloweenKeywords, seasonalChristmasKeywords,
     streamingSelections,
-    rankingSourceMovie, rankingSourceSeries, rankSourceNonce, catalogsSyncNonce, waitForCatalogSync, localConfigToken,
+    rankingSourceMovie, rankingSourceSeries, rankSourceNonce, worldwideRankingSourceMovie, worldwideRankingSourceSeries, worldwideRankSourceNonce, worldwideRankingSourceStatus, catalogsSyncNonce, waitForCatalogSync, localConfigToken,
     localConfigTokenStatus,
   ])
 }

@@ -43,6 +43,19 @@ describe("useRankingSources", () => {
     mockedFetch.mockResolvedValue(okEmptyGet)
   })
 
+  it("saves worldwide choices independently of the Taiwan source fields and local storage", async () => {
+    const store = memStore({ pictorium_ranking_source_movie: "jw:popular" })
+    mockedFetch.mockResolvedValue({
+      ok: true, json: async () => ({ rankingSourceMovie: "jw:popular", worldwideRankingSourceMovie: "", worldwideRankingSourceSeries: "tmdb:worldwide:week" }),
+    } as unknown as Response)
+    const { result } = renderHook(() => useRankingSources(store.get, store.set, "worldwide"))
+    await waitFor(() => expect(result.current.rankingSourceSeries).toBe("tmdb:worldwide:week"))
+    await act(async () => { expect(await result.current.setRankingSource("movie", "tmdb:worldwide:day")).toBe(true) })
+    expect(putBodies()).toEqual([{ worldwideRankingSourceMovie: "tmdb:worldwide:day", worldwideRankingSourceSeries: "tmdb:worldwide:week" }])
+    expect(store.raw.get("pictorium_ranking_source_movie")).toBe("jw:popular")
+    expect(store.raw.get("pictorium_worldwide_ranking_source_movie")).toBe("tmdb:worldwide:day")
+  })
+
   it("hydrates from localStorage and keeps explicit empty (JW override)", async () => {
     const store = memStore({
       pictorium_ranking_source_movie: "cat_movies",

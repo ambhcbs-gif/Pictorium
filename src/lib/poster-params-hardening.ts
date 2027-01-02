@@ -192,7 +192,7 @@ export const POSTER_CACHE_ALLOWLIST: ReadonlySet<string> = new Set([
   "age", "agecountry", "agebs", ...FRAME_PARAMS, ...VARIANT_FRAME_PARAMS,
   "pre", "prefx", "side", "hideLogo", "tint", "be", "lsh", "preview", "u", "user",
   "config", "c", "api_key", "mdblist_key", "simkl_key", "tvdb_key", "omdb_key",
-  "region", "country", "logoFit", "debug", "netgeo", "df", "gtop", "bov",
+  "region", "country", "worldwide", "logoFit", "debug", "netgeo", "df", "gtop", "bov",
   // Segui-spazio: politica di rivalidazione (entra in chiave/ETag via serializzazione).
   "live",
   // Effective-accent display sync (server-only, Stage 1): read-only JSON
@@ -811,6 +811,7 @@ export function hardenPosterSearchParams(
     const v = params.get("logoFit") || ""
     params.set("logoFit", v === "0" ? "0" : "1")
   }
+  if (params.has("worldwide") && !["0", "1"].includes(params.get("worldwide") ?? "")) params.delete("worldwide")
   // debug / netgeo
   for (const key of ["debug", "netgeo"]) {
     if (!params.has(key)) continue

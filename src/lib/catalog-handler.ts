@@ -7,7 +7,7 @@ import { touchUserActivity } from "@/lib/user-activity"
 import { POSTER_URL_VERSION } from "@/lib/render-version"
 import { decodeConfig, type PictoriumUserConfig } from "@/lib/config-token"
 import { resolveUserApiKeys } from "@/lib/tmdb"
-import { resolveRankingSource } from "@/lib/ranking-source"
+import { resolveRankingSource, resolveWorldwideRankingSource, prefersWorldwideRank } from "@/lib/ranking-source"
 import { streamingRankingCoordinates } from "@/lib/streaming-ranking"
 import { addonRankingSourceKey } from "@/lib/addon-ranking"
 import { findRankingCustomCatalog } from "@/lib/custom-ranking"
@@ -136,6 +136,8 @@ async function pictoriumCatalogInner(
       customCatalogs: effectiveDefaults.customCatalogs,
       rankingSourceMovie: effectiveDefaults.rankingSourceMovie,
       rankingSourceSeries: effectiveDefaults.rankingSourceSeries,
+      worldwideRankingSourceMovie: effectiveDefaults.worldwideRankingSourceMovie,
+      worldwideRankingSourceSeries: effectiveDefaults.worldwideRankingSourceSeries,
       catalogRenames: effectiveDefaults.catalogRenames,
       catalogOrder: effectiveDefaults.catalogOrder,
       catalogShapes: effectiveDefaults.catalogShapes,
@@ -156,6 +158,8 @@ async function pictoriumCatalogInner(
   if (userConfig.customCatalogs === undefined) userConfig.customCatalogs = effectiveDefaults.customCatalogs
   if (userConfig.rankingSourceMovie === undefined) userConfig.rankingSourceMovie = effectiveDefaults.rankingSourceMovie
   if (userConfig.rankingSourceSeries === undefined) userConfig.rankingSourceSeries = effectiveDefaults.rankingSourceSeries
+  if (userConfig.worldwideRankingSourceMovie === undefined) userConfig.worldwideRankingSourceMovie = effectiveDefaults.worldwideRankingSourceMovie
+  if (userConfig.worldwideRankingSourceSeries === undefined) userConfig.worldwideRankingSourceSeries = effectiveDefaults.worldwideRankingSourceSeries
   // Per-catalog shapes follow the same partial-token rule: a token carrying
   // only the ranking selection must not lose the namespace shape map.
   if (userConfig.catalogShapes === undefined) userConfig.catalogShapes = normalizeCatalogShapeKeys(effectiveDefaults.catalogShapes)
@@ -225,7 +229,8 @@ async function pictoriumCatalogInner(
     : genericSel
       ? genericSelectionRegionDef(genericSel)
       : baseRegion
-  post.rank = { req, region, defaults: effectiveDefaults, userConfig, configParam, scopedUser, apiKey, mdblistKey, tvdbKey }
+  const regionalChart = catalogId === "pictorium-jw-movies" || catalogId === "pictorium-jw-series"
+  post.rank = { req, region, defaults: effectiveDefaults, userConfig, configParam, scopedUser, apiKey, mdblistKey, tvdbKey, worldwide: worldwide || (!regionalChart && prefersWorldwideRank(region.code)) }
   const tmdbLang = worldwide ? "zh-TW" : region.lang
   const chartLang = region.lang
   const titleLang = resolveTitleLang(tmdbLang, userConfig?.titleLang, effectiveDefaults.titleLang)
@@ -249,7 +254,7 @@ async function pictoriumCatalogInner(
   // Resolved BEFORE the refresh below: a custom-sourced JW catalog never
   // triggers JW refresh traffic (approved no-JW contract for custom).
   // (`all` has no ranking slot: it resolves as series, unused downstream.)
-  const rankingSource = worldwide ? { kind: "justwatch", mode: "charts" } as const : resolveRankingSource(
+  const rankingSource = worldwide ? resolveWorldwideRankingSource(userConfig, stType === "movie" ? "movie" : "series") : resolveRankingSource(
     {
       customCatalogs: userConfig?.customCatalogs,
       streamingSelections: userConfig?.streamingSelections,

@@ -17,6 +17,8 @@ export interface LocalConfigTokenInput {
   readonly customCatalogs: readonly CustomCatalogConfig[]
   readonly rankingSourceMovie: string
   readonly rankingSourceSeries: string
+  readonly worldwideRankingSourceMovie?: string
+  readonly worldwideRankingSourceSeries?: string
   readonly catalogShapes?: Readonly<Record<string, string>>
   readonly catalogLayouts?: Readonly<Record<string, string>>
   readonly catalogShowEmojis?: boolean
@@ -100,6 +102,8 @@ export function useLocalConfigToken(input: LocalConfigTokenInput): LocalConfigTo
           : {}),
         rankingSourceMovie: input.rankingSourceMovie,
         rankingSourceSeries: input.rankingSourceSeries,
+        ...(input.worldwideRankingSourceMovie !== undefined ? { worldwideRankingSourceMovie: input.worldwideRankingSourceMovie } : {}),
+        ...(input.worldwideRankingSourceSeries !== undefined ? { worldwideRankingSourceSeries: input.worldwideRankingSourceSeries } : {}),
         ...(input.catalogShapes && Object.keys(input.catalogShapes).length > 0
           ? { catalogShapes: input.catalogShapes }
           : {}),
@@ -157,7 +161,7 @@ export function useLocalConfigToken(input: LocalConfigTokenInput): LocalConfigTo
     return () => {
       cancelled = true
     }
-  }, [input.streamingSelections, input.customCatalogs, input.rankingSourceMovie, input.rankingSourceSeries, input.catalogShapes, input.catalogLayouts, input.catalogShowEmojis, input.hideUnreleasedMovies, input.seasonalHalloweenKeywords, input.seasonalChristmasKeywords, input.disabledContentTags, input.disabledNetworks, input.watchProviders, input.watchRegion, input.preRegion2, input.lang, input.titleLang])
+  }, [input.streamingSelections, input.customCatalogs, input.rankingSourceMovie, input.rankingSourceSeries, input.worldwideRankingSourceMovie, input.worldwideRankingSourceSeries, input.catalogShapes, input.catalogLayouts, input.catalogShowEmojis, input.hideUnreleasedMovies, input.seasonalHalloweenKeywords, input.seasonalChristmasKeywords, input.disabledContentTags, input.disabledNetworks, input.watchProviders, input.watchRegion, input.preRegion2, input.lang, input.titleLang])
 
   return { token, status }
 }

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest"
 import { screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { renderWithCtx } from "@/__tests__/test-utils"
-import { RankingSourceSection } from "@/components/RankingSourceSection"
+import { RankingSourceSection, WorldwideRankingSourceSection } from "@/components/RankingSourceSection"
 import {
   genericStreamingCatalogId,
   genericStreamingCatalogName,
@@ -78,6 +78,18 @@ const STREAMING: StreamingSelection[] = [
   { service: "hulu", country: "united-states", sections: ["all"] },
   { service: "prime", country: "IT", enabled: false },
 ]
+
+it("lets each worldwide slot select only genuine worldwide sources", async () => {
+  const setWorldwideRankingSource = vi.fn().mockResolvedValue(true)
+  renderWithCtx(<WorldwideRankingSourceSection />, { worldwideRankingSourceMovie: "tmdb:worldwide:week", worldwideRankingSourceSeries: "", setWorldwideRankingSource })
+  const movie = screen.getByLabelText("全球電影排行榜來源") as HTMLSelectElement
+  const series = screen.getByLabelText("全球影集排行榜來源") as HTMLSelectElement
+  expect(movie.value).toBe("tmdb:worldwide:week")
+  expect(series.value).toBe("")
+  expect([...movie.options].map(o => o.value)).toEqual(["", "tmdb:worldwide:day", "tmdb:worldwide:week"])
+  await userEvent.selectOptions(series, "tmdb:worldwide:day")
+  expect(setWorldwideRankingSource).toHaveBeenCalledWith("series", "tmdb:worldwide:day")
+})
 
 describe("RankingSourceSection", () => {
   it("defaults both dropdowns to JustWatch and lists only compatible customs", () => {
