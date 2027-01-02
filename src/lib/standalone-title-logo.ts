@@ -7,9 +7,10 @@ import { fetchLogoImg } from "./poster-render-helpers"
 import { fetchValidatedCustomImage } from "./custom-poster-base"
 import { selectTitleLogoReference, analyzeTitleLogoReference } from "./title-logo-reference"
 import { isCustomPosterUrl } from "./utils"
+import { curatedTaiwanEntry, getCuratedTaiwanLogo } from "./curated-taiwan-title-logo"
 import type { Mapping } from "./types"
 
-export type StandaloneLogoSource = "official-tw" | "taiwan-text" | "original-text" | "saved-image" | "saved-text" | "disabled";
+export type StandaloneLogoSource = "official-tw" | "official-tw-curated" | "taiwan-text" | "original-text" | "saved-image" | "saved-text" | "disabled";
 export interface StandaloneLogoResult { png: Buffer; source: StandaloneLogoSource; transient?: boolean }
 export interface StandaloneLogoRequest {
   mediaType: "movie" | "tv";
@@ -70,6 +71,11 @@ export async function renderStandaloneLogo({mediaType,tmdbId,tmdbKey,mapping,sig
       const png=await manualImage(official.file_path,signal)
       if (png) return {png,source:"official-tw"}
       transient=true
+    }
+    if (curatedTaiwanEntry(mediaType,tmdbId)) {
+      const curated = await getCuratedTaiwanLogo(mediaType,tmdbId,signal)
+      if (curated) return { png: curated.png, source: "official-tw-curated" }
+      transient = true
     }
   }
 

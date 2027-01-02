@@ -28,7 +28,10 @@ import { generatePosterBuffer, type GenerationInput } from "@/lib/poster-service
 import { resolveStreamQuality } from "@/lib/stream-quality"
 import type { ServerDefaults } from "@/lib/server-defaults"
 import type { TMDBImage } from "@/lib/types"
+import { getCuratedTaiwanLogo } from "@/lib/curated-taiwan-title-logo"
 import { AUTO_WORDMARK_ELLIPSIS, AUTO_WORDMARK_FONT, AUTO_WORDMARK_MAX_CHARS } from "@/lib/text-logo"
+
+vi.mock("@/lib/curated-taiwan-title-logo",()=>({getCuratedTaiwanLogo:vi.fn()}))
 
 vi.mock("@/lib/poster-service", async () => {
   const png = await sharp({ create: { width: 12, height: 12, channels: 4, background: "#000000" } }).png().toBuffer()
@@ -214,6 +217,7 @@ const BASE_URL = "http://localhost:3000/api/poster/movie/88?badges=0&ranking=0&a
 
 beforeEach(async () => {
   vi.restoreAllMocks()
+  vi.mocked(getCuratedTaiwanLogo).mockReset().mockResolvedValue(null)
   cacheClear()
   __resetTMDBSessionCache()
   __resetImageBytesForTest()
@@ -283,7 +287,9 @@ describe("auto wordmark — clean poster base", () => {
     posterList = [img("/clean.jpg", null)]
     logoList = [img("/logo-en.png", "en"), img("/logo-cn.png", "zh")]
     serverDefaults = { ...serverDefaults, logoShadow: true }
-    const redLogo = await sharp({ create: { width: 150, height: 60, channels: 4, background: "#b42035" } }).png().toBuffer()
+    // A real title-logo has transparent margins; the reference analyzer intentionally
+    // rejects opaque plates. Keep the original ink and assertions.
+    const redLogo = await sharp(Buffer.from('<svg width="150" height="60"><rect x="8" y="8" width="134" height="44" fill="#b42035"/></svg>')).png().toBuffer()
     const defaultFetch = vi.mocked(globalThis.fetch).getMockImplementation()!
     vi.mocked(globalThis.fetch).mockImplementation(async (url, init) => String(url).includes("/logo-en.png")
       ? new Response(new Uint8Array(redLogo), { status: 200, headers: { "content-type": "image/png", "content-length": String(redLogo.length) } })
@@ -298,6 +304,17 @@ describe("auto wordmark — clean poster base", () => {
     expect(pixels.some((v,i) => i%4===0 && Math.abs(v-180)<=6 && Math.abs(pixels[i+1]-32)<=6 && Math.abs(pixels[i+2]-53)<=6 && pixels[i+3]>230)).toBe(true)
     expect(input.logoShadow).toBe(false)
   }, 20_000)
+
+  it("Taiwan mode uses the reviewed logo on a clean base before generating text", async () => {
+    detailsTitle = "台灣正式片名"
+    posterList = [img("/clean.jpg", null)]
+    const curated = await sharp(Buffer.from('<svg width="130" height="80"><rect x="12" y="10" width="95" height="60" fill="#f7eb13"/></svg>')).png().toBuffer()
+    vi.mocked(getCuratedTaiwanLogo).mockResolvedValue({png:curated,key:"curated-tw:fixture"})
+    const input = await get(`${BASE_URL}&tlang=zh-tw`)
+    expect(input.logoFetch!.equals(curated)).toBe(true)
+    expect(input.logoSrc).toContain("curated-tw:fixture")
+    expect(getCuratedTaiwanLogo).toHaveBeenCalledWith("movie",88,expect.anything())
+  })
 
   it("Taiwan mode preserves the original title when returned by metadata", async () => {
     detailsTitle = "Three Kingdoms: The Beginning"

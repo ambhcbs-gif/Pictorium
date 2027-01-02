@@ -11,6 +11,7 @@ import type { ServerDefaults } from "@/lib/server-defaults"
 import type { CustomRatingConfig } from "@/lib/custom-rating"
 import { isTaiwanTitleLang } from "@/lib/title-language"
 import { analyzeTitleLogoReference, selectTitleLogoReference } from "@/lib/title-logo-reference"
+import { getCuratedTaiwanLogo } from "@/lib/curated-taiwan-title-logo"
 import { AUTO_WORDMARK_TRACK_FACTOR } from "@/lib/text-logo"
 import { type WikidataResult, fetchTitleFacts } from "@/lib/awards"
 import { buildTextLogoBuffer } from "@/lib/svg-badge"
@@ -276,6 +277,11 @@ export async function fetchRenderData(
             let matchedStyle = {}
             if (artwork.textLogoAuto && isTaiwanTitleLang(titleLang) && /\p{Script=Han}/u.test(textLogo.text) && !neutralSample) {
               try {
+                const curated = await getCuratedTaiwanLogo(mediaType,tmdbId,renderAbort.signal)
+                if (curated) {
+                  artwork.textLogoStyleKey = curated.key
+                  return curated.png
+                }
                 const referenceSignal = AbortSignal.any([renderAbort.signal, AbortSignal.timeout(2500)])
                 let ref = artwork.textLogoReference
                 if (ref === undefined && effTmdbKey) {

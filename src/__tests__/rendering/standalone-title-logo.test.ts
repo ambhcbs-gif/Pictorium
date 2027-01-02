@@ -2,6 +2,7 @@ import sharp from "sharp"
 import { describe, expect, it, beforeEach, vi } from "vitest"
 import { NextRequest } from "next/server"
 import { renderStandaloneLogo, transparentLogoPng } from "@/lib/standalone-title-logo"
+import { curatedTaiwanEntry, getCuratedTaiwanLogo } from "@/lib/curated-taiwan-title-logo"
 import { getDetails, getImages } from "@/lib/tmdb"
 import { fetchLogoImg } from "@/lib/poster-render-helpers"
 import { buildTextLogoBuffer } from "@/lib/svg-badge"
@@ -11,6 +12,7 @@ import { GET } from "@/app/api/logo/[type]/[id]/route"
 import { admitPosterRequest } from "@/app/api/poster/[type]/[id]/admission"
 import { getById } from "@/lib/store"
 import { cacheClear } from "@/lib/cache"
+vi.mock("@/lib/curated-taiwan-title-logo",()=>({curatedTaiwanEntry:vi.fn(),getCuratedTaiwanLogo:vi.fn()}))
 vi.mock("@/lib/tmdb",()=>({getDetails:vi.fn(),getImages:vi.fn()}))
 vi.mock("@/lib/poster-render-helpers",()=>({fetchLogoImg:vi.fn()}))
 vi.mock("@/lib/custom-poster-base",()=>({fetchValidatedCustomImage:vi.fn()}))
@@ -30,6 +32,8 @@ const request={mediaType:"tv" as const,tmdbId:1,tmdbKey:"test",mapping:null,sign
 const transparent=()=>sharp(Buffer.from('<svg width="200" height="70"><rect x="8" y="10" width="170" height="40" fill="#b42035"/></svg>')).png().toBuffer()
 beforeEach(()=>{
   vi.clearAllMocks();cacheClear()
+  vi.mocked(curatedTaiwanEntry).mockReturnValue(undefined)
+  vi.mocked(getCuratedTaiwanLogo).mockResolvedValue(null)
   vi.mocked(getDetails).mockResolvedValue(details as never)
   vi.mocked(getImages).mockResolvedValue({id:1,logos:[],posters:[],backdrops:[]})
   vi.mocked(fetchLogoImg).mockImplementation(async()=>transparent())
@@ -45,6 +49,27 @@ describe("transparent standalone Taiwan logo",()=>{
     expect(fetchLogoImg).toHaveBeenCalledExactlyOnceWith("/tw.png",request.signal)
     expect((await sharp(result!.png).metadata()).hasAlpha).toBe(true)
     expect(buildTextLogoBuffer).not.toHaveBeenCalled()
+  })
+  it("uses a curated verified Taiwan title when no official TMDB logo exists",async()=>{
+    vi.mocked(curatedTaiwanEntry).mockReturnValue({} as never)
+    vi.mocked(getCuratedTaiwanLogo).mockResolvedValue({png:await transparent(),key:"curated"})
+    const result=await renderStandaloneLogo(request)
+    expect(result?.source).toBe("official-tw-curated")
+    expect(buildTextLogoBuffer).not.toHaveBeenCalled()
+  })
+  it("retains original priority and manual overrides when a curated title exists",async()=>{
+    vi.mocked(curatedTaiwanEntry).mockReturnValue({} as never)
+    vi.mocked(getImages).mockResolvedValue({id:1,logos:[img("/tw.png","zh","TW")],posters:[],backdrops:[]})
+    expect((await renderStandaloneLogo(request))?.source).toBe("official-tw")
+    expect(getCuratedTaiwanLogo).not.toHaveBeenCalled()
+    expect((await renderStandaloneLogo({...request,mapping:{logoText:"自訂",logoFont:"inter"} as Mapping}))?.source).toBe("saved-text")
+    expect(getCuratedTaiwanLogo).not.toHaveBeenCalled()
+  })
+  it("falls back to Taiwan text if the verified source cannot be reached",async()=>{
+    vi.mocked(curatedTaiwanEntry).mockReturnValue({} as never)
+    const result=await renderStandaloneLogo(request)
+    expect(result?.source).toBe("taiwan-text")
+    expect(result?.transient).toBe(true)
   })
   it("uses a Taiwan text wordmark and borrows only original logo ink",async()=>{
     vi.mocked(getImages).mockResolvedValue({id:1,logos:[img("/chinese.png","zh","CN"),img("/english.png","en")],posters:[],backdrops:[]})
